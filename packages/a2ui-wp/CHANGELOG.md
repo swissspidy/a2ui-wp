@@ -1,5 +1,11 @@
 # @swissspidy/a2ui-wp
 
+## 0.2.1
+
+### Patch Changes
+
+- [#24](https://github.com/swissspidy/a2ui-wp/pull/24) [`3e35a8b`](https://github.com/swissspidy/a2ui-wp/commit/3e35a8b4f5a1c9e39ce14daa78157024cfe5d314) Thanks [@dependabot](https://github.com/apps/dependabot)! - Peer ranges now also allow `@wordpress/components` 44–45 and `@wordpress/icons` 20–21. The `notifications` icon falls back to the plain bell on `@wordpress/icons` 21, which dropped `bellUnread`.
+
 ## 0.2.0
 
 ### Minor Changes
