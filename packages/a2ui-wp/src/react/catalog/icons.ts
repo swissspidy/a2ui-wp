@@ -7,6 +7,10 @@ import * as icons from '@wordpress/icons';
 
 type IconElement = ( typeof icons )[ 'check' ];
 
+// `bellUnread` was removed in `@wordpress/icons` v21; keep using it where the
+// installed version still has it and fall back to the plain bell otherwise.
+const { bellUnread } = icons as typeof icons & { bellUnread?: IconElement };
+
 const ICON_MAP: Record< string, IconElement > = {
 	accountCircle: icons.commentAuthorAvatar,
 	add: icons.plus,
@@ -38,7 +42,7 @@ const ICON_MAP: Record< string, IconElement > = {
 	moreVert: icons.moreVertical,
 	moreHoriz: icons.moreHorizontal,
 	notificationsOff: icons.bell,
-	notifications: icons.bellUnread,
+	notifications: bellUnread ?? icons.bell,
 	pause: icons.pause,
 	payment: icons.payment,
 	person: icons.people,
