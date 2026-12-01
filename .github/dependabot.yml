@@ -4,7 +4,8 @@ updates:
       directory: '/'
       schedule:
           interval: monthly
-      open-pull-requests-limit: 10
+      cooldown:
+          default-days: 7
       labels:
           - Dependencies
       groups:
@@ -16,21 +17,42 @@ updates:
       directory: '/'
       schedule:
           interval: monthly
-      open-pull-requests-limit: 10
+      # Let fresh releases settle first, majors a little longer.
+      cooldown:
+          default-days: 7
+          semver-major-days: 14
       labels:
           - Dependencies
+      # A dependency lands in the first group that matches it.
       groups:
+          # Majors included: they usually need the peer ranges in
+          # packages/a2ui-wp/package.json widened in the same PR.
           wp-packages:
               patterns:
                   - '@wordpress/*'
-          types:
+          npm-minor-patch:
               patterns:
-                  - '@types/*'
+                  - '*'
+              # 0.x minors of the A2UI core can break the renderer; keep them separate.
+              exclude-patterns:
+                  - '@a2ui/*'
+              update-types:
+                  - minor
+                  - patch
 
     - package-ecosystem: composer
       directory: '/'
       schedule:
           interval: monthly
-      open-pull-requests-limit: 10
+      cooldown:
+          default-days: 7
+          semver-major-days: 14
       labels:
           - Dependencies
+      groups:
+          composer-minor-patch:
+              patterns:
+                  - '*'
+              update-types:
+                  - minor
+                  - patch
