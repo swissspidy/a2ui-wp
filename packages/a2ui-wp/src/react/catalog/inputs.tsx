@@ -99,14 +99,9 @@ export interface TextFieldProps extends Validation {
 	label?: string;
 	value?: string;
 	setValue?: Setter< string >;
-	/** Hint shown while the field is empty (A2UI v1.0). */
+	/** Hint shown while the field is empty. */
 	placeholder?: string;
 	variant?: 'shortText' | 'longText' | 'number' | 'obscured';
-	/**
-	 * @deprecated A2UI v0.9.x. v1.0 removed it in favour of a `regex` check
-	 * in `@checks`.
-	 */
-	validationRegexp?: string;
 }
 
 const INPUT_TYPES = {
@@ -115,17 +110,6 @@ const INPUT_TYPES = {
 	number: 'number',
 	obscured: 'password',
 } as const;
-
-function matchesPattern( value: string, pattern: string | undefined ) {
-	if ( ! pattern ) {
-		return true;
-	}
-	try {
-		return new RegExp( pattern, 'u' ).test( value );
-	} catch {
-		return false;
-	}
-}
 
 export function TextField( {
 	props,
@@ -138,12 +122,7 @@ export function TextField( {
 			? ''
 			: String( props.value );
 	const [ touched, setTouched ] = useState( false );
-	const messages = [
-		...( props.validationErrors ?? [] ),
-		...( matchesPattern( value, props.validationRegexp )
-			? []
-			: [ __( 'Invalid format.', 'a2ui-wp' ) ] ),
-	];
+	const messages = props.validationErrors ?? [];
 	const hints = notices( props );
 	const showError = touched && messages.length > 0;
 	const onChange = ( next: string ) => {

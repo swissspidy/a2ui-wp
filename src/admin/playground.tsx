@@ -154,12 +154,7 @@ export function Playground() {
 			if ( ! ( 'action' in message ) ) {
 				return;
 			}
-			let dataModel;
-			try {
-				dataModel = processor.getRendererDataModel( message.version );
-			} catch {
-				dataModel = undefined;
-			}
+			const dataModel = processor.getRendererDataModel();
 			if ( dataModel ) {
 				append(
 					'info',
@@ -326,7 +321,7 @@ export function Playground() {
 								<VStack spacing={ 3 }>
 									<Text>
 										{ __(
-											'Pick an example, or paste an A2UI v1.0 stream (one JSON message per line; v0.9 streams work too), and render it with the WordPress component library. The messages the UI sends back to the agent show up in the log.',
+											'Pick an example, or paste an A2UI v1.0 stream (one JSON message per line), and render it with the WordPress component library. The messages the UI sends back to the agent show up in the log.',
 											'a2ui-wp'
 										) }
 									</Text>

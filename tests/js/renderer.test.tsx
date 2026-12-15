@@ -11,9 +11,6 @@ import {
 	type ViewProps,
 } from '@swissspidy/a2ui-wp';
 
-const LEGACY_CATALOG =
-	'https://a2ui.org/specification/v0_9_1/catalogs/basic/catalog.json';
-
 /** Lets `@a2ui/react` flush the updates its signals schedule. */
 const settle = () => act( async () => {} );
 
@@ -149,11 +146,6 @@ describe( 'A2UIRenderer', () => {
 		expect(
 			container.querySelector( '[aria-live="polite"]' )
 		).toBeTruthy();
-		expect(
-			container
-				.querySelector( '.a2ui-wp-surface' )
-				?.getAttribute( 'data-protocol-version' )
-		).toBe( '1.0' );
 	} );
 
 	it( 'two-way binds inputs and re-renders on data model updates', async () => {
@@ -207,68 +199,6 @@ describe( 'A2UIRenderer', () => {
 				.getByRole( 'button', { name: /Submit/ } )
 				.getAttribute( 'aria-disabled' )
 		).toBe( 'true' );
-	} );
-
-	it( 'renders A2UI v0.9.1 surfaces', async () => {
-		const processor = new A2UIProcessor();
-		processor.processMessages( [
-			{
-				version: 'v0.9.1',
-				createSurface: {
-					surfaceId: 's',
-					catalogId: LEGACY_CATALOG,
-					theme: { primaryColor: '#3858e9' },
-				},
-			},
-			{
-				version: 'v0.9.1',
-				updateComponents: {
-					surfaceId: 's',
-					components: [
-						{
-							id: 'root',
-							component: 'Column',
-							children: [ 'title', 'notes' ],
-						},
-						{
-							id: 'title',
-							component: 'Text',
-							variant: 'h3',
-							text: { path: '/title' },
-						},
-						{
-							id: 'notes',
-							component: 'TextField',
-							label: 'Notes',
-							variant: 'longText',
-							value: { path: '/notes' },
-						},
-					],
-				},
-			},
-			{
-				version: 'v0.9.1',
-				updateDataModel: {
-					surfaceId: 's',
-					value: { title: 'Legacy', notes: 'Hi' },
-				},
-			},
-		] );
-		const { container } = render(
-			<A2UIRenderer processor={ processor } />
-		);
-		await settle();
-		expect( screen.getByRole( 'heading', { level: 3 } ).textContent ).toBe(
-			'Legacy'
-		);
-		const field = screen.getByLabelText( 'Notes' );
-		expect( field.tagName ).toBe( 'TEXTAREA' );
-		expect( ( field as HTMLTextAreaElement ).value ).toBe( 'Hi' );
-		expect(
-			(
-				container.querySelector( '.a2ui-wp-surface' ) as HTMLElement
-			 ).style.getPropertyValue( '--wp-admin-theme-color' )
-		).toBe( '#3858e9' );
 	} );
 
 	it( 'renders custom components grafted onto the binder', async () => {

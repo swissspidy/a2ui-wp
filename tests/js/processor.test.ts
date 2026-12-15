@@ -6,9 +6,6 @@ import {
 	type RendererMessage,
 } from '@swissspidy/a2ui-wp';
 
-const LEGACY_CATALOG =
-	'https://a2ui.org/specification/v0_9_1/catalogs/basic/catalog.json';
-
 const create = ( surfaceId = 's1' ) => ( {
 	version: '1.0',
 	createSurface: {
@@ -149,55 +146,36 @@ describe( 'A2UIProcessor', () => {
 		);
 	} );
 
-	it( 'still accepts A2UI v0.9.1 surfaces', () => {
+	it( 'rejects A2UI v0.9 messages', () => {
 		const processor = new A2UIProcessor();
-		processor.processMessages( [
-			{
+		const messages: RendererMessage[] = [];
+		processor.onRendererMessage( ( message ) => messages.push( message ) );
+		const process = () =>
+			processor.processMessage( {
 				version: 'v0.9.1',
 				createSurface: {
 					surfaceId: 'old',
-					catalogId: LEGACY_CATALOG,
-					theme: { primaryColor: '#ff0000' },
+					catalogId:
+						'https://a2ui.org/specification/v0_9_1/catalogs/basic/catalog.json',
 				},
-			},
-			{
-				version: 'v0.9.1',
-				updateComponents: {
-					surfaceId: 'old',
-					components: [
-						{
-							id: 'root',
-							component: 'Text',
-							variant: 'h2',
-							text: { path: '/t' },
-						},
-					],
-				},
-			},
-		] );
-		const surface = processor.getSurface( 'old' );
-		expect( surface?.protocolVersion ).toBe( 'v0.9.1' );
-		expect( surface?.theme ).toEqual( { primaryColor: '#ff0000' } );
+			} );
+		try {
+			process();
+		} catch {
+			// Reported to the agent below as well.
+		}
+		expect( processor.getSurface( 'old' ) ).toBeUndefined();
+		expect( messages ).toContainEqual(
+			expect.objectContaining( { error: expect.any( Object ) } )
+		);
 	} );
 
-	it( 'describes its capabilities per protocol version', () => {
+	it( 'describes its capabilities for A2UI v1.0', () => {
 		const capabilities = new A2UIProcessor().getRendererCapabilities();
+		expect( Object.keys( capabilities ) ).toEqual( [ '1.0' ] );
 		expect( capabilities ).toMatchObject( {
 			'1.0': { supportedCatalogIds: [ BASIC_CATALOG_ID ] },
-			'v0.9.1': {
-				supportedCatalogIds: expect.arrayContaining( [
-					LEGACY_CATALOG,
-				] ),
-			},
 		} );
-		expect(
-			(
-				capabilities as Record<
-					string,
-					{ supportedCatalogIds: string[] }
-				>
-			 )[ 'v0.9.1' ].supportedCatalogIds
-		).not.toContain( BASIC_CATALOG_ID );
 	} );
 
 	it( 'exposes the renderer data model', () => {

@@ -6,8 +6,7 @@
  * `@a2ui/react` renders it; this class only adds what the playground and
  * other hosts need on top:
  *
- * - the basic catalog implemented with `@wordpress/components`, for A2UI
- *   v1.0 and for v0.9 / v0.9.1 surfaces,
+ * - the A2UI v1.0 basic catalog implemented with `@wordpress/components`,
  * - listeners for the surface list and for the messages the renderer sends
  *   to the agent,
  * - JSON Lines input that keeps going past bad lines.
@@ -17,7 +16,6 @@ import type { ReactComponentImplementation } from '@a2ui/react';
 import {
 	Catalog,
 	MessageProcessor,
-	isCatalogVersionCompatible,
 	type CallAgentFunctionMessage,
 	type FunctionImplementation,
 	type OutboundActionMessage,
@@ -29,43 +27,20 @@ import {
 } from '@a2ui/web_core/v1_0';
 import { implementComponents, type View } from '../react/catalog/index.js';
 import {
-	BASIC_COMPONENTS as V10_BASIC_COMPONENTS,
-	createBasicCatalogFunctions as createV10BasicCatalogFunctions,
+	BASIC_COMPONENTS,
+	createBasicCatalogFunctions,
 } from '@a2ui/web_core/catalogs/basic/v1';
-import {
-	BASIC_COMPONENTS as V09_BASIC_COMPONENTS,
-	createBasicCatalogFunctions as createV09BasicCatalogFunctions,
-} from '@a2ui/web_core/v0_9/basic_catalog';
 
 /** The id of the A2UI v1.0 basic catalog. */
 export const BASIC_CATALOG_ID =
 	'https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json';
 
-/** The ids the v0.9 and v0.9.1 basic catalog was published under. */
-export const LEGACY_BASIC_CATALOG_IDS = [
-	'https://a2ui.org/specification/v0_9/catalogs/basic/catalog.json',
-	'https://a2ui.org/specification/v0_9_1/catalogs/basic/catalog.json',
-];
-
-/** Every id the basic catalog is accepted under, newest first. */
-export const BASIC_CATALOG_IDS = [
-	BASIC_CATALOG_ID,
-	...LEGACY_BASIC_CATALOG_IDS,
-];
-
-/** The protocol version this renderer speaks by default. */
-export const DEFAULT_PROTOCOL_VERSION = '1.0';
-
-/** Protocol versions the default catalogs accept. */
-export const SUPPORTED_PROTOCOL_VERSIONS: ProtocolVersion[] = [
-	'1.0',
-	'v0.9.1',
-	'v0.9',
-];
+/** The A2UI protocol version this renderer speaks. */
+export const PROTOCOL_VERSION: ProtocolVersion = '1.0';
 
 export type Surface = SurfaceModel< ReactComponentImplementation >;
 
-/** An `action` envelope, for a v1.0 surface or a v0.9.x one. */
+/** An `action` envelope. */
 export type ActionMessage = OutboundActionMessage;
 
 /**
@@ -78,16 +53,13 @@ export type RendererMessage =
 	| CallAgentFunctionMessage
 	| RendererFunctionResponseMessage;
 
-/** @deprecated Use `RendererMessage`, the A2UI v1.0 name. */
-export type ClientMessage = RendererMessage;
-
 export interface CatalogOptions {
 	/** Locale for the formatting functions. Defaults to the runtime's. */
 	locale?: string;
 	/** Extra renderer functions, or replacements for basic ones by name. */
 	functions?: FunctionImplementation[];
 	/**
-	 * Extra A2UI v1.0 components, or replacements for basic ones by name,
+	 * Extra components, or replacements for basic ones by name,
 	 * built with `createWordPressComponent()` or `@a2ui/react`'s
 	 * `createComponentImplementation()`.
 	 */
@@ -103,8 +75,6 @@ export interface ProcessorOptions extends CatalogOptions {
 
 export type ActionListener = ( message: ActionMessage ) => void;
 export type RendererMessageListener = ( message: RendererMessage ) => void;
-/** @deprecated Use `RendererMessageListener`. */
-export type ClientMessageListener = RendererMessageListener;
 export type SurfacesListener = () => void;
 
 function byName< T extends { name: string } >(
@@ -119,40 +89,24 @@ function byName< T extends { name: string } >(
 }
 
 /**
- * Builds the basic catalog, rendered with `@wordpress/components`, under
- * every id it is published as: the v1.0 catalog first, then the v0.9 and
- * v0.9.1 ones for older agents.
+ * Builds the A2UI v1.0 basic catalog, rendered with `@wordpress/components`.
  * @param options Locale, and extra functions, components and views.
  */
-export function createWordPressCatalogs(
+export function createWordPressCatalog(
 	options: CatalogOptions = {}
-): Catalog< ReactComponentImplementation >[] {
-	const v10 = new Catalog(
+): Catalog< ReactComponentImplementation > {
+	return new Catalog(
 		BASIC_CATALOG_ID,
-		'1.0',
+		PROTOCOL_VERSION,
 		byName(
-			implementComponents( V10_BASIC_COMPONENTS, options.views ),
+			implementComponents( BASIC_COMPONENTS, options.views ),
 			options.components
 		),
 		byName(
-			createV10BasicCatalogFunctions( { locale: options.locale } ),
+			createBasicCatalogFunctions( { locale: options.locale } ),
 			options.functions
 		)
 	);
-	const v09Components = implementComponents(
-		V09_BASIC_COMPONENTS,
-		options.views
-	);
-	const v09Functions = byName(
-		createV09BasicCatalogFunctions( { locale: options.locale } ),
-		options.functions
-	);
-	return [
-		v10,
-		...LEGACY_BASIC_CATALOG_IDS.map(
-			( id ) => new Catalog( id, 'v0.9', v09Components, v09Functions )
-		),
-	];
 }
 
 export class A2UIProcessor {
@@ -168,10 +122,10 @@ export class A2UIProcessor {
 
 	constructor( options: ProcessorOptions = {} ) {
 		this.inner = new MessageProcessor(
-			options.catalogs ?? createWordPressCatalogs( options ),
+			options.catalogs ?? [ createWordPressCatalog( options ) ],
 			undefined,
 			{
-				version: DEFAULT_PROTOCOL_VERSION,
+				version: PROTOCOL_VERSION,
 				// Actions, processing errors, `callAgentFunction` requests and
 				// `rendererFunctionResponse` replies, each in its envelope.
 				outboundListener: ( message ) =>
@@ -184,8 +138,7 @@ export class A2UIProcessor {
 			// incoming messages reach the outbound listener directly.
 			const subscription = surface.onError.subscribe( ( error ) =>
 				this.emitRendererMessage( {
-					version:
-						surface.protocolVersion ?? DEFAULT_PROTOCOL_VERSION,
+					version: PROTOCOL_VERSION,
 					error: {
 						code: error.code,
 						message: error.message,
@@ -239,14 +192,6 @@ export class A2UIProcessor {
 		return () => {
 			this.rendererMessageListeners.delete( listener );
 		};
-	}
-
-	/**
-	 * @deprecated Use `onRendererMessage`, the A2UI v1.0 name.
-	 * @param      listener Callback.
-	 */
-	onClientMessage( listener: RendererMessageListener ): () => void {
-		return this.onRendererMessage( listener );
 	}
 
 	private emitRendererMessage( message: RendererMessage ) {
@@ -318,56 +263,18 @@ export class A2UIProcessor {
 	// -- Capabilities & data model exchange -----------------------------------
 
 	/**
-	 * The renderer capabilities the transport bindings send to the agent:
-	 * for each protocol version, the catalogs that speak it.
-	 * @param versions Protocol versions to describe. Defaults to all supported.
+	 * The renderer capabilities the transport bindings send to the agent.
 	 */
-	getRendererCapabilities(
-		versions: ProtocolVersion[] = SUPPORTED_PROTOCOL_VERSIONS
-	): RendererCapabilities {
-		const capabilities = this.inner.getRendererCapabilities( {
-			versions,
-		} ) as Record< string, { supportedCatalogIds?: string[] } >;
-		const catalogs = this.inner.catalogs;
-		for ( const [ version, entry ] of Object.entries( capabilities ) ) {
-			if ( Array.isArray( entry.supportedCatalogIds ) ) {
-				entry.supportedCatalogIds = catalogs
-					.filter( ( catalog ) =>
-						isCatalogVersionCompatible(
-							catalog.protocolVersion,
-							version
-						)
-					)
-					.map( ( catalog ) => catalog.id );
-			}
-		}
-		return capabilities as RendererCapabilities;
-	}
-
-	/**
-	 * @deprecated Use `getRendererCapabilities`, the A2UI v1.0 name.
-	 * @param      version Protocol version to describe.
-	 */
-	getClientCapabilities(
-		version: ProtocolVersion = DEFAULT_PROTOCOL_VERSION
-	): RendererCapabilities {
-		return this.getRendererCapabilities( [ version ] );
+	getRendererCapabilities(): RendererCapabilities {
+		return this.inner.getRendererCapabilities( {
+			versions: [ PROTOCOL_VERSION ],
+		} );
 	}
 
 	/**
 	 * Data models of every surface created with `sendDataModel: true`.
-	 * @param version Protocol version of the surfaces to report. Defaults to
-	 *                the version of the surfaces that send their data model.
 	 */
-	getRendererDataModel( version?: ProtocolVersion ) {
-		return this.inner.getRendererDataModel( version );
-	}
-
-	/**
-	 * @deprecated Use `getRendererDataModel`, the A2UI v1.0 name.
-	 * @param      version Protocol version of the surfaces to report.
-	 */
-	getClientDataModel( version?: ProtocolVersion ) {
-		return this.getRendererDataModel( version );
+	getRendererDataModel() {
+		return this.inner.getRendererDataModel( PROTOCOL_VERSION );
 	}
 }

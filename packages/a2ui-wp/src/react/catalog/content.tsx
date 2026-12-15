@@ -10,36 +10,19 @@ import { getAccessibility, type ViewProps } from './shared.js';
 import { getWordPressIcon } from './icons.js';
 
 export interface TextProps {
-	/** Simple Markdown. A2UI v1.0 writes headings as `# …` to `###### …`. */
+	/** Simple Markdown, with headings written as `# …` to `###### …`. */
 	text?: string;
-	/** `h1`–`h5` exist in A2UI v0.9.x only. */
-	variant?: 'h1' | 'h2' | 'h3' | 'h4' | 'h5' | 'caption' | 'body';
+	variant?: 'caption' | 'body';
 }
-
-const HEADING_LEVELS = { h1: 1, h2: 2, h3: 3, h4: 4, h5: 5 } as const;
 
 export function Text( { props }: ViewProps< TextProps > ) {
 	const text = props.text ?? '';
-	const variant = props.variant ?? 'body';
-	const caption = variant === 'caption';
+	const caption = props.variant === 'caption';
 	const textProps = caption
 		? ( { variant: 'muted', size: 'small' } as const )
 		: // Inherit rather than the component's own dark default, so text
 			// inside a primary Button takes the button's color.
 			( { color: 'inherit' } as const );
-
-	if ( variant in HEADING_LEVELS ) {
-		return (
-			<Heading
-				className="a2ui-wp-text"
-				level={
-					HEADING_LEVELS[ variant as keyof typeof HEADING_LEVELS ]
-				}
-			>
-				{ renderInlineMarkdown( text.trim() ) }
-			</Heading>
-		);
-	}
 
 	const blocks = parseMarkdownBlocks( text );
 	const className = `a2ui-wp-text${ caption ? ' is-caption' : '' }`;

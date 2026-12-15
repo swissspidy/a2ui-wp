@@ -2,7 +2,7 @@
 
 Render [A2UI](https://a2ui.org/) surfaces with the WordPress component library.
 
-A2UI lets an AI agent describe a user interface as JSON that the host renders with its own native components. This package is a renderer for WordPress: it processes A2UI v1.0 messages (and v0.9.x ones) with [`@a2ui/web_core`](https://www.npmjs.com/package/@a2ui/web_core), renders surfaces with the official [`@a2ui/react`](https://www.npmjs.com/package/@a2ui/react) binder, and draws every component of the basic catalog with `@wordpress/components`, so agent-generated UI looks like the rest of wp-admin and the block editor.
+A2UI lets an AI agent describe a user interface as JSON that the host renders with its own native components. This package is a renderer for WordPress: it processes A2UI v1.0 messages with [`@a2ui/web_core`](https://www.npmjs.com/package/@a2ui/web_core), renders surfaces with the official [`@a2ui/react`](https://www.npmjs.com/package/@a2ui/react) binder, and draws every component of the basic catalog with `@wordpress/components`, so agent-generated UI looks like the rest of wp-admin and the block editor.
 
 ## Installation
 
@@ -54,24 +54,25 @@ const processor = new A2UIProcessor( { components: [ Badge ] } );
 
 A view gets `props` (dynamic values resolved, a setter such as `setValue` for every two-way binding, actions as functions, `isValid` and `validationErrors` from `@checks`), `buildChild( id, basePath? )` to render children (`renderChild()` and `renderChildren()` handle both static and template children), and `accessibilityRef` / `validationErrorsRef` to tell the binder where `@accessibility` and error descriptions belong.
 
-`views` replaces the view of a basic catalog component, for example `new A2UIProcessor( { views: { Text: MyText } } )`, and `functions` adds renderer-side functions built with `createFunctionImplementation()` from `@a2ui/web_core/v1_0`. To combine the WordPress catalogs with others, pass `createWordPressCatalogs( options )` and your own `Catalog`s as `catalogs`.
+`views` replaces the view of a basic catalog component, for example `new A2UIProcessor( { views: { Text: MyText } } )`, and `functions` adds renderer-side functions built with `createFunctionImplementation()` from `@a2ui/web_core/v1_0`. To combine the WordPress catalog with others, pass `createWordPressCatalog( options )` and your own `Catalog`s as `catalogs`.
 
 ## Migrating from 0.2
 
-0.3 moves to A2UI v1.0 and replaces this package's own React layer with `@a2ui/react`. The surface model is now subscribed to by `<A2uiSurface>` from `@a2ui/react`, so the change counter and `useSyncExternalStore` store, the scope context and the hooks are gone.
+0.3 supports A2UI v1.0 only, and replaces this package's own React layer with `@a2ui/react`. The surface model is now subscribed to by `<A2uiSurface>` from `@a2ui/react`, so the change counter and `useSyncExternalStore` store, the scope context and the hooks are gone.
 
 | 0.2 | 0.3 |
 | --- | --- |
 | Catalog components as `( { id, props } ) => …` with `useDynamicString()`, `useBoundValue()`, `useChecks()`, `useAction()`, `useAccessibility()` and the other hooks | `createWordPressComponent( api, view )`: the binder resolves the props, injects setters and runs the checks |
 | `<A2UINode>`, `<A2UIChildren>` | `buildChild()`, or `renderChild()` / `renderChildren()` |
 | `wordPressCatalog`, `createCatalog()`, `<A2UIRenderer catalog={ … }>` | `new A2UIProcessor( { components, views } )` |
-| `createBasicCatalogs()` | `createWordPressCatalogs()` |
+| `createBasicCatalogs()`, `BASIC_CATALOG_IDS`, `DEFAULT_PROTOCOL_VERSION` | `createWordPressCatalog()`, `BASIC_CATALOG_ID`, `PROTOCOL_VERSION` |
 | `useProcessor()`, `useSurface()`, `useScopePath()`, `useCatalog()`, `useResolveScope()` | Not needed: the binder passes the surface context to each view |
 | `processor.subscribe()`, `processor.getVersion()` | `processor.onSurfacesChanged()`, or `useSurfaces()` |
 | `processor.setValue()`, `processor.dispatchAction()`, `processor.createScope()` | `setValue` / action props in the view, or the `@a2ui/web_core` surface model |
-| `onClientMessage()`, `getClientCapabilities()`, `getClientDataModel()` | `onRendererMessage()`, `getRendererCapabilities()`, `getRendererDataModel()` (the old names still work and are deprecated) |
+| `onClientMessage()`, `getClientCapabilities()`, `getClientDataModel()`, `ClientMessage` | `onRendererMessage()`, `getRendererCapabilities()`, `getRendererDataModel()`, `RendererMessage` |
+| `theme.primaryColor` on the surface | Removed: A2UI v1.0 has no `theme` |
 
-v0.9 and v0.9.1 surfaces still render, against the v0.9 basic catalog. For v1.0 streams, see the [A2UI v1.0 specification](https://a2ui.org/): `@path` and `@call` instead of `path` and `call`, `@checks` and `@accessibility`, Markdown headings in `Text` instead of `h1`–`h5`, and no hyphens in component ids.
+v0.9 messages are rejected with an `error` message, so agents have to emit v1.0. See the [A2UI v1.0 specification](https://a2ui.org/): `@path` and `@call` instead of `path` and `call`, `@checks` and `@accessibility`, Markdown headings in `Text` instead of `h1`–`h5`, and no hyphens in component ids.
 
 ## License
 
