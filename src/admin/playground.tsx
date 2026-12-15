@@ -58,14 +58,29 @@ export function Playground() {
 	const rendererMessageListener = useRef<
 		( message: RendererMessage, target: A2UIProcessor ) => void
 	>( () => {} );
+	// The processor on the stage. Set as soon as a replacement is created, so
+	// that a surface of the outgoing processor, which can still be on screen
+	// until the next render, no longer reaches the log or the agent.
+	const activeProcessor = useRef< A2UIProcessor | null >( null );
 	const createProcessor = useCallback( () => {
 		const created = new A2UIProcessor();
-		created.onRendererMessage( ( message ) =>
-			rendererMessageListener.current( message, created )
-		);
+		created.onRendererMessage( ( message ) => {
+			if ( activeProcessor.current === created ) {
+				rendererMessageListener.current( message, created );
+			}
+		} );
 		return created;
 	}, [] );
 	const [ processor, setProcessor ] = useState( createProcessor );
+	if ( activeProcessor.current === null ) {
+		activeProcessor.current = processor;
+	}
+	const replaceProcessor = () => {
+		const fresh = createProcessor();
+		activeProcessor.current = fresh;
+		setProcessor( fresh );
+		return fresh;
+	};
 	const [ exampleName, setExampleName ] = useState( examples[ 0 ].name );
 	const [ jsonl, setJsonl ] = useState( () =>
 		toJsonl( examples[ 0 ].messages )
@@ -194,7 +209,7 @@ export function Playground() {
 	const reset = () => {
 		generation.current++;
 		conversation.current = null;
-		setProcessor( createProcessor() );
+		replaceProcessor();
 		setCursor( 0 );
 		setLog( [] );
 	};
@@ -216,8 +231,7 @@ export function Playground() {
 	const renderAll = () => {
 		generation.current++;
 		conversation.current = null;
-		const fresh = createProcessor();
-		setProcessor( fresh );
+		const fresh = replaceProcessor();
 		setLog( [] );
 		send( fresh, 0, lines.length );
 	};
@@ -246,8 +260,7 @@ export function Playground() {
 			if ( current !== generation.current ) {
 				return;
 			}
-			const fresh = createProcessor();
-			setProcessor( fresh );
+			const fresh = replaceProcessor();
 			setLog( [] );
 			applyMessages( fresh, messages );
 			conversation.current = { prompt, messages, processor: fresh };
