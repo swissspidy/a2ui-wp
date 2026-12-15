@@ -80,6 +80,7 @@ export {
 	renderChildren,
 	getAccessibility,
 	ErrorText,
+	toText,
 	type ChildRef,
 	type CommonProps,
 	type ResolvedAccessibility,

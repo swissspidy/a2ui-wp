@@ -31,6 +31,23 @@ describe( 'Markdown', () => {
 			'<p>snake_case_name and 2 * 3 * 4</p>'
 		);
 		expect( html( '\\*literal\\*' ) ).toBe( '<p>*literal*</p>' );
+		expect( html( '``a ` b`` and `unclosed' ) ).toBe(
+			'<p><code>a ` b</code> and `unclosed</p>'
+		);
+	} );
+
+	it( 'renders unmatched delimiters in linear time', () => {
+		for ( const text of [
+			'`'.repeat( 20000 ),
+			'`a``'.repeat( 5000 ),
+			'**a'.repeat( 7000 ),
+			'*a'.repeat( 10000 ),
+			'_a '.repeat( 7000 ),
+		] ) {
+			const start = performance.now();
+			renderInlineMarkdown( text );
+			expect( performance.now() - start ).toBeLessThan( 1000 );
+		}
 	} );
 
 	it( 'never renders HTML, links or images', () => {

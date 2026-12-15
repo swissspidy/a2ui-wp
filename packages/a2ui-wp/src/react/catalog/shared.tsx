@@ -8,7 +8,7 @@
  * `validationErrors`. Its host element applies `@accessibility`.
  */
 
-import { Fragment } from '@wordpress/element';
+import { Fragment, forwardRef } from '@wordpress/element';
 import type { ComponentType, ReactNode } from 'react';
 import { __experimentalText as WPText } from '@wordpress/components';
 import {
@@ -104,18 +104,39 @@ export function getAccessibility( props: CommonProps ): ResolvedAccessibility {
 }
 
 /**
- * Shows the messages of failed checks.
- * @param props          Component props.
- * @param props.messages Messages of checks that failed.
- * @param props.ref      The binder's `validationErrorsRef`, so the input is described by them.
+ * A bound value as display text. The binder passes data model values through
+ * unchanged, so a `DynamicString` can arrive as a number, a boolean or an
+ * object.
+ * @param value Resolved value.
  */
-export function ErrorText( {
-	messages,
-	ref,
-}: {
-	messages: string[] | undefined;
-	ref?: ( element: Element | null ) => void;
-} ) {
+export function toText( value: unknown ): string {
+	if ( value === undefined || value === null ) {
+		return '';
+	}
+	if ( typeof value === 'string' ) {
+		return value;
+	}
+	if ( typeof value === 'object' ) {
+		try {
+			return JSON.stringify( value );
+		} catch {
+			return '';
+		}
+	}
+	return String( value );
+}
+
+/**
+ * Shows the messages of failed checks. Pass the binder's
+ * `validationErrorsRef` as `ref`, so the input is described by them.
+ */
+export const ErrorText = forwardRef<
+	HTMLElement,
+	{
+		/** Messages of checks that failed. */
+		messages: string[] | undefined;
+	}
+>( function ErrorTextView( { messages }, ref ) {
 	if ( ! messages || messages.length === 0 ) {
 		return null;
 	}
@@ -131,7 +152,7 @@ export function ErrorText( {
 			{ messages.join( ' ' ) }
 		</WPText>
 	);
-}
+} );
 
 /**
  * Turns a view into a catalog entry for a component API: the binder

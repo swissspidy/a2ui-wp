@@ -87,8 +87,132 @@ export function parseMarkdownBlocks( text: string ): MarkdownBlock[] {
 	return blocks;
 }
 
-const INLINE =
-	/\\([\\`*_~#\-+.!()[\]{}])|(`+)([\s\S]*?[^`])\2(?!`)|(\*\*|__)(?=\S)([\s\S]*?\S)\4|~~(?=\S)([\s\S]*?\S)~~|\*(?=[^\s*])([\s\S]*?[^\s*])\*|(?<![\p{L}\p{N}])_(?=[^\s_])([\s\S]*?[^\s_])_(?![\p{L}\p{N}])|(\n)/u;
+const ESCAPABLE = new Set( '\\`*_~#-+.!()[]{}' );
+const WORD = /[\p{L}\p{N}]/u;
+const SPACE = /\s/u;
+
+type Delimiter = '**' | '__' | '~~' | '*' | '_';
+
+/** Element each delimiter produces, tried in this order at every position. */
+const DELIMITERS: Array< [ Delimiter, 'strong' | 's' | 'em' ] > = [
+	[ '**', 'strong' ],
+	[ '__', 'strong' ],
+	[ '~~', 's' ],
+	[ '*', 'em' ],
+	[ '_', 'em' ],
+];
+
+const isSpace = ( char: string | undefined ) =>
+	char === undefined || SPACE.test( char );
+const isWord = ( char: string | undefined ) =>
+	char !== undefined && WORD.test( char );
+
+/**
+ * Inline Markdown scanner. It reads the text once from left to right and
+ * remembers which delimiters have no closer left, so unmatched delimiters
+ * cost linear time instead of the backtracking a regular expression needs.
+ */
+class InlineScanner {
+	/** Per delimiter, the position from which no closer exists. */
+	private readonly noCloserFrom = new Map< string, number >();
+
+	constructor( private readonly text: string ) {}
+
+	/**
+	 * Whether `delimiter` can open emphasis at `index`.
+	 * @param delimiter Delimiter.
+	 * @param index     Position of the delimiter.
+	 */
+	private opens( delimiter: Delimiter, index: number ): boolean {
+		const after = this.text[ index + delimiter.length ];
+		if ( isSpace( after ) ) {
+			return false;
+		}
+		if ( delimiter === '*' && after === '*' ) {
+			return false;
+		}
+		if ( delimiter === '_' ) {
+			return after !== '_' && ! isWord( this.text[ index - 1 ] );
+		}
+		return true;
+	}
+
+	/**
+	 * Whether `delimiter` can close emphasis at `index`.
+	 * @param delimiter Delimiter.
+	 * @param index     Position of the delimiter.
+	 */
+	private closes( delimiter: Delimiter, index: number ): boolean {
+		const before = this.text[ index - 1 ];
+		if ( isSpace( before ) ) {
+			return false;
+		}
+		if ( delimiter === '*' && before === '*' ) {
+			return false;
+		}
+		if ( delimiter === '_' ) {
+			return (
+				before !== '_' &&
+				! isWord( this.text[ index + delimiter.length ] )
+			);
+		}
+		return true;
+	}
+
+	/**
+	 * Position of the closer for an opener at `index`, or -1.
+	 * @param delimiter Delimiter.
+	 * @param index     Position of the opener.
+	 */
+	findCloser( delimiter: Delimiter, index: number ): number {
+		if ( ! this.opens( delimiter, index ) ) {
+			return -1;
+		}
+		const from = index + delimiter.length + 1;
+		const none = this.noCloserFrom.get( delimiter );
+		if ( none !== undefined && from >= none ) {
+			return -1;
+		}
+		let candidate = this.text.indexOf( delimiter, from );
+		while ( candidate !== -1 ) {
+			if ( this.closes( delimiter, candidate ) ) {
+				return candidate;
+			}
+			candidate = this.text.indexOf( delimiter, candidate + 1 );
+		}
+		// Whether a delimiter closes depends only on its own neighbours, so
+		// no later opener finds a closer past here either.
+		this.noCloserFrom.set( delimiter, Math.min( from, none ?? from ) );
+		return -1;
+	}
+
+	/**
+	 * End of the code span opened by the backtick run at `index`, or -1.
+	 * @param index  Position of the run.
+	 * @param length Length of the run.
+	 */
+	findCodeCloser( index: number, length: number ): number {
+		const key = '`' + length;
+		const none = this.noCloserFrom.get( key );
+		const from = index + length;
+		if ( none !== undefined && from >= none ) {
+			return -1;
+		}
+		let candidate = this.text.indexOf( '`', from );
+		while ( candidate !== -1 ) {
+			let end = candidate;
+			while ( this.text[ end ] === '`' ) {
+				end++;
+			}
+			if ( end - candidate === length && candidate > from ) {
+				return candidate;
+			}
+			candidate = this.text.indexOf( '`', end );
+		}
+		this.noCloserFrom.set( key, Math.min( from, none ?? from ) );
+		return -1;
+	}
+}
 
 /**
  * Renders the inline Markdown of a block as React nodes.
@@ -96,53 +220,96 @@ const INLINE =
  * @param key  Key prefix for the produced elements.
  */
 export function renderInlineMarkdown( text: string, key = 'm' ): ReactNode[] {
+	return renderRange( new InlineScanner( text ), text, 0, text.length, key );
+}
+
+function renderRange(
+	scanner: InlineScanner,
+	text: string,
+	start: number,
+	end: number,
+	key: string
+): ReactNode[] {
 	const nodes: ReactNode[] = [];
-	let rest = text;
-	let index = 0;
-	while ( rest ) {
-		const match = INLINE.exec( rest );
-		if ( ! match ) {
-			nodes.push( rest );
+	let plain = '';
+	let index = start;
+	let count = 0;
+	const flush = () => {
+		if ( plain ) {
+			nodes.push( plain );
+			plain = '';
+		}
+	};
+
+	while ( index < end ) {
+		const char = text[ index ];
+		const k = `${ key }-${ count }`;
+
+		if ( char === '\\' && ESCAPABLE.has( text[ index + 1 ] ) ) {
+			plain += text[ index + 1 ];
+			index += 2;
+			continue;
+		}
+
+		if ( char === '\n' ) {
+			flush();
+			nodes.push( <br key={ k } /> );
+			count++;
+			index++;
+			continue;
+		}
+
+		if ( char === '`' ) {
+			let runEnd = index;
+			while ( text[ runEnd ] === '`' ) {
+				runEnd++;
+			}
+			const length = runEnd - index;
+			const closer = scanner.findCodeCloser( index, length );
+			if ( closer !== -1 && closer < end ) {
+				const code = text.slice( runEnd, closer );
+				flush();
+				nodes.push( <code key={ k }>{ code.trim() || code }</code> );
+				count++;
+				index = closer + length;
+			} else {
+				plain += text.slice( index, runEnd );
+				index = runEnd;
+			}
+			continue;
+		}
+
+		let matched = false;
+		for ( const [ delimiter, Tag ] of DELIMITERS ) {
+			if ( ! text.startsWith( delimiter, index ) ) {
+				continue;
+			}
+			const closer = scanner.findCloser( delimiter, index );
+			if ( closer === -1 || closer + delimiter.length > end ) {
+				continue;
+			}
+			flush();
+			nodes.push(
+				<Tag key={ k }>
+					{ renderRange(
+						scanner,
+						text,
+						index + delimiter.length,
+						closer,
+						k
+					) }
+				</Tag>
+			);
+			count++;
+			index = closer + delimiter.length;
+			matched = true;
 			break;
 		}
-		if ( match.index > 0 ) {
-			nodes.push( rest.slice( 0, match.index ) );
+		if ( ! matched ) {
+			plain += char;
+			index++;
 		}
-		const k = `${ key }-${ index++ }`;
-		const [
-			whole,
-			escaped,
-			,
-			code,
-			,
-			strong,
-			strike,
-			emStar,
-			emUnderscore,
-			lineBreak,
-		] = match;
-		if ( escaped !== undefined ) {
-			nodes.push( escaped );
-		} else if ( code !== undefined ) {
-			nodes.push( <code key={ k }>{ code.trim() || code }</code> );
-		} else if ( strong !== undefined ) {
-			nodes.push(
-				<strong key={ k }>{ renderInlineMarkdown( strong, k ) }</strong>
-			);
-		} else if ( strike !== undefined ) {
-			nodes.push(
-				<s key={ k }>{ renderInlineMarkdown( strike, k ) }</s>
-			);
-		} else if ( emStar !== undefined || emUnderscore !== undefined ) {
-			nodes.push(
-				<em key={ k }>
-					{ renderInlineMarkdown( emStar ?? emUnderscore, k ) }
-				</em>
-			);
-		} else if ( lineBreak !== undefined ) {
-			nodes.push( <br key={ k } /> );
-		}
-		rest = rest.slice( match.index + whole.length );
 	}
+	flush();
 	return nodes;
 }

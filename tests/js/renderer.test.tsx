@@ -201,6 +201,52 @@ describe( 'A2UIRenderer', () => {
 		).toBe( 'true' );
 	} );
 
+	it( 'renders bound values that are not strings', async () => {
+		const processor = new A2UIProcessor();
+		processor.processMessage( {
+			version: '1.0',
+			createSurface: {
+				surfaceId: 's',
+				catalogId: BASIC_CATALOG_ID,
+				components: [
+					{
+						id: 'root',
+						component: 'Column',
+						children: [ 'count', 'pick' ],
+					},
+					{
+						id: 'count',
+						component: 'Text',
+						text: { '@path': '/count' },
+					},
+					{
+						id: 'pick',
+						component: 'ChoicePicker',
+						label: 'Pick',
+						filterable: true,
+						value: { '@path': '/picked' },
+						options: [
+							{ label: { '@path': '/count' }, value: 'a' },
+							{ label: 'Other', value: 'b' },
+						],
+					},
+				],
+				dataModel: { count: 42, picked: [] },
+			},
+		} );
+		const { container } = render(
+			<A2UIRenderer processor={ processor } />
+		);
+		await settle();
+		expect( screen.getAllByText( '42' ) ).toHaveLength( 2 );
+		fireEvent.change(
+			container.querySelector( 'input[type="search"]' ) as Element,
+			{ target: { value: '4' } }
+		);
+		await settle();
+		expect( screen.queryByText( 'Other' ) ).toBeNull();
+	} );
+
 	it( 'renders custom components grafted onto the binder', async () => {
 		const BadgeApi = {
 			name: 'Badge',

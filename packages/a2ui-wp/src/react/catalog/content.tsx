@@ -6,7 +6,7 @@ import {
 	Icon as WPIcon,
 } from '@wordpress/components';
 import { parseMarkdownBlocks, renderInlineMarkdown } from '../markdown.js';
-import { getAccessibility, type ViewProps } from './shared.js';
+import { getAccessibility, toText, type ViewProps } from './shared.js';
 import { getWordPressIcon } from './icons.js';
 
 export interface TextProps {
@@ -16,7 +16,7 @@ export interface TextProps {
 }
 
 export function Text( { props }: ViewProps< TextProps > ) {
-	const text = props.text ?? '';
+	const text = toText( props.text );
 	const caption = props.variant === 'caption';
 	const textProps = caption
 		? ( { variant: 'muted', size: 'small' } as const )

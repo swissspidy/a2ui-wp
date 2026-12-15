@@ -146,6 +146,56 @@ describe( 'A2UIProcessor', () => {
 		);
 	} );
 
+	it( 'reports each processing error once', () => {
+		const processor = new A2UIProcessor();
+		const messages: RendererMessage[] = [];
+		processor.onRendererMessage( ( message ) => messages.push( message ) );
+		processor.processMessage( create() );
+		expect( () =>
+			processor.processMessage( {
+				version: '1.0',
+				updateComponents: {
+					surfaceId: 's1',
+					components: [
+						{
+							id: 'root',
+							component: 'Text',
+							text: 'x',
+							variant: 'h2',
+						},
+					],
+				},
+			} )
+		).toThrow();
+		return vi.waitFor( () =>
+			expect(
+				messages.filter( ( message ) => 'error' in message )
+			).toHaveLength( 1 )
+		);
+	} );
+
+	it( 'reports errors raised while rendering', async () => {
+		const processor = new A2UIProcessor();
+		const messages: RendererMessage[] = [];
+		processor.onRendererMessage( ( message ) => messages.push( message ) );
+		processor.processMessage( create() );
+		await processor.getSurface( 's1' )?.dispatchError( {
+			code: 'EXPRESSION_ERROR',
+			message: 'Boom',
+		} );
+		await Promise.resolve();
+		expect( messages ).toEqual( [
+			{
+				version: '1.0',
+				error: {
+					code: 'EXPRESSION_ERROR',
+					message: 'Boom',
+					surfaceId: 's1',
+				},
+			},
+		] );
+	} );
+
 	it( 'rejects A2UI v0.9 messages', () => {
 		const processor = new A2UIProcessor();
 		const messages: RendererMessage[] = [];

@@ -19,11 +19,13 @@ import { A2UIProcessor, A2UIRenderer } from '@swissspidy/a2ui-wp';
 
 const processor = new A2UIProcessor();
 
-// Feed it messages from whatever transport you use.
-processor.processMessages( messagesFromTheAgent );
-
-// Send actions, errors and function calls back to the agent.
+// Send actions, errors and function calls back to the agent. Register this
+// before processing, so errors about the first messages reach the agent too.
 processor.onRendererMessage( ( message ) => transport.send( message ) );
+
+// Feed it messages from whatever transport you use. An invalid message
+// throws after its `error` has been sent.
+processor.processMessages( messagesFromTheAgent );
 
 <A2UIRenderer processor={ processor } />;
 ```
@@ -33,7 +35,7 @@ processor.onRendererMessage( ( message ) => transport.send( message ) );
 - `processor.getRendererCapabilities()` and `processor.getRendererDataModel()` return the metadata the transport bindings ask for.
 - `<A2UISurface processor={ processor } surfaceId="…" />` renders a single surface, and `useSurfaces( processor )` returns the current ones.
 
-`A2UIProcessor` has no React or DOM dependency, so it also runs headless, for example in Node.
+`A2UIProcessor` needs no DOM, so it also runs headless, for example in Node. It does load React and the WordPress views, which build its default catalog.
 
 ## Custom components
 
@@ -67,7 +69,7 @@ A view gets `props` (dynamic values resolved, a setter such as `setValue` for ev
 | `wordPressCatalog`, `createCatalog()`, `<A2UIRenderer catalog={ … }>` | `new A2UIProcessor( { components, views } )` |
 | `createBasicCatalogs()`, `BASIC_CATALOG_IDS`, `DEFAULT_PROTOCOL_VERSION` | `createWordPressCatalog()`, `BASIC_CATALOG_ID`, `PROTOCOL_VERSION` |
 | `useProcessor()`, `useSurface()`, `useScopePath()`, `useCatalog()`, `useResolveScope()` | Not needed: the binder passes the surface context to each view |
-| `processor.subscribe()`, `processor.getVersion()` | `processor.onSurfacesChanged()`, or `useSurfaces()` |
+| `processor.subscribe()`, `processor.getVersion()` | For surfaces being created and deleted: `processor.onSurfacesChanged()`, or `useSurfaces()`. For changes inside a surface: `surface.dataModel.subscribe( path, … )` and the events of `surface.componentsModel`. `<A2UISurface>` needs neither. |
 | `processor.setValue()`, `processor.dispatchAction()`, `processor.createScope()` | `setValue` / action props in the view, or the `@a2ui/web_core` surface model |
 | `onClientMessage()`, `getClientCapabilities()`, `getClientDataModel()`, `ClientMessage` | `onRendererMessage()`, `getRendererCapabilities()`, `getRendererDataModel()`, `RendererMessage` |
 | `theme.primaryColor` on the surface | Removed: A2UI v1.0 has no `theme` |

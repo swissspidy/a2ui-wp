@@ -109,6 +109,14 @@ export function createWordPressCatalog(
 	);
 }
 
+function errorKey( error: {
+	code?: string;
+	message?: string;
+	surfaceId?: string;
+} ): string {
+	return JSON.stringify( [ error.surfaceId, error.code, error.message ] );
+}
+
 export class A2UIProcessor {
 	readonly inner: MessageProcessor< ReactComponentImplementation >;
 
@@ -119,6 +127,11 @@ export class A2UIProcessor {
 		string,
 		() => void
 	>();
+	/** Surface errors waiting to see whether processing reports them too. */
+	private readonly pendingSurfaceErrors = new Map<
+		string,
+		RendererMessage
+	>();
 
 	constructor( options: ProcessorOptions = {} ) {
 		this.inner = new MessageProcessor(
@@ -128,24 +141,41 @@ export class A2UIProcessor {
 				version: PROTOCOL_VERSION,
 				// Actions, processing errors, `callAgentFunction` requests and
 				// `rendererFunctionResponse` replies, each in its envelope.
-				outboundListener: ( message ) =>
-					this.emitRendererMessage( message ),
+				outboundListener: ( message ) => {
+					if ( 'error' in message ) {
+						this.pendingSurfaceErrors.delete(
+							errorKey( message.error )
+						);
+					}
+					this.emitRendererMessage( message );
+				},
 				unifiedOutbound: true,
 			}
 		);
 		this.inner.onSurfaceCreated( ( surface ) => {
 			// Errors while rendering, such as a failing expression. Errors in
-			// incoming messages reach the outbound listener directly.
-			const subscription = surface.onError.subscribe( ( error ) =>
-				this.emitRendererMessage( {
+			// incoming messages reach this listener too, and right after it
+			// the outbound listener, which reports them; so a surface error is
+			// only sent once the current task has not reported it already.
+			const subscription = surface.onError.subscribe( ( error ) => {
+				const details = {
+					code: error.code,
+					message: error.message,
+					surfaceId: error.surfaceId ?? surface.id,
+				};
+				const message = {
 					version: PROTOCOL_VERSION,
-					error: {
-						code: error.code,
-						message: error.message,
-						surfaceId: error.surfaceId ?? surface.id,
-					},
-				} as RendererMessage )
-			);
+					error: details,
+				} as RendererMessage;
+				const key = errorKey( details );
+				this.pendingSurfaceErrors.set( key, message );
+				queueMicrotask( () => {
+					if ( this.pendingSurfaceErrors.get( key ) === message ) {
+						this.pendingSurfaceErrors.delete( key );
+						this.emitRendererMessage( message );
+					}
+				} );
+			} );
 			this.surfaceErrorSubscriptions.set( surface.id, () =>
 				subscription.unsubscribe()
 			);

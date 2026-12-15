@@ -51,7 +51,19 @@ const toJsonl = ( messages: unknown[] ) =>
 	messages.map( ( message ) => JSON.stringify( message ) ).join( '\n' );
 
 export function Playground() {
-	const [ processor, setProcessor ] = useState( () => new A2UIProcessor() );
+	// Every processor reports to the current listener from the moment it is
+	// created, so errors about the first messages it processes are logged too.
+	const rendererMessageListener = useRef<
+		( message: RendererMessage, target: A2UIProcessor ) => void
+	>( () => {} );
+	const createProcessor = useCallback( () => {
+		const created = new A2UIProcessor();
+		created.onRendererMessage( ( message ) =>
+			rendererMessageListener.current( message, created )
+		);
+		return created;
+	}, [] );
+	const [ processor, setProcessor ] = useState( createProcessor );
 	const [ exampleName, setExampleName ] = useState( examples[ 0 ].name );
 	const [ jsonl, setJsonl ] = useState( () =>
 		toJsonl( examples[ 0 ].messages )
@@ -146,7 +158,7 @@ export function Playground() {
 	);
 
 	const onRendererMessage = useCallback(
-		( message: RendererMessage ) => {
+		( message: RendererMessage, target: A2UIProcessor ) => {
 			append(
 				'error' in message ? 'error' : 'action',
 				JSON.stringify( message, null, 2 )
@@ -154,7 +166,7 @@ export function Playground() {
 			if ( ! ( 'action' in message ) ) {
 				return;
 			}
-			const dataModel = processor.getRendererDataModel();
+			const dataModel = target.getRendererDataModel();
 			if ( dataModel ) {
 				append(
 					'info',
@@ -163,19 +175,18 @@ export function Playground() {
 			}
 			continueConversation( message, dataModel );
 		},
-		[ append, continueConversation, processor ]
+		[ append, continueConversation ]
 	);
 
-	// Wire the renderer → agent channel for the current processor instance.
-	useEffect(
-		() => processor.onRendererMessage( onRendererMessage ),
-		[ processor, onRendererMessage ]
-	);
+	// Point every processor at the latest listener.
+	useEffect( () => {
+		rendererMessageListener.current = onRendererMessage;
+	}, [ onRendererMessage ] );
 
 	const reset = () => {
 		generation.current++;
 		conversation.current = null;
-		setProcessor( new A2UIProcessor() );
+		setProcessor( createProcessor() );
 		setCursor( 0 );
 		setLog( [] );
 	};
@@ -197,7 +208,7 @@ export function Playground() {
 	const renderAll = () => {
 		generation.current++;
 		conversation.current = null;
-		const fresh = new A2UIProcessor();
+		const fresh = createProcessor();
 		setProcessor( fresh );
 		setLog( [] );
 		send( fresh, 0, lines.length );
@@ -227,7 +238,7 @@ export function Playground() {
 			if ( current !== generation.current ) {
 				return;
 			}
-			const fresh = new A2UIProcessor();
+			const fresh = createProcessor();
 			setProcessor( fresh );
 			setLog( [] );
 			applyMessages( fresh, messages );

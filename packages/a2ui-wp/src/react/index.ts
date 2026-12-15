@@ -13,6 +13,7 @@ export {
 	renderChildren,
 	getAccessibility,
 	ErrorText,
+	toText,
 	SUPPORTED_ICON_NAMES,
 	getWordPressIcon,
 	type ChildRef,

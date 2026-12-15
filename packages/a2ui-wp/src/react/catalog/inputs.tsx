@@ -25,6 +25,7 @@ import {
 	ErrorText,
 	getAccessibility,
 	renderChild,
+	toText,
 	type ChildRef,
 	type Validation,
 	type ViewProps,
@@ -236,7 +237,7 @@ export function ChoicePicker( {
 	const options = ( props.options ?? [] )
 		.map( ( option ) => ( {
 			value: String( option.value ),
-			label: option.label ?? String( option.value ),
+			label: toText( option.label ?? option.value ),
 		} ) )
 		.filter(
 			( option ) =>
