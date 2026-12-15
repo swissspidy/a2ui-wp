@@ -8,22 +8,34 @@ import type {
 	Surface,
 } from '../core/processor.js';
 
+const readSurfaces = ( processor: A2UIProcessor ) =>
+	Array.from( processor.surfaces.values() );
+
 /**
  * The surfaces of a processor, kept up to date as they are created and
  * deleted.
  * @param processor The processor.
  */
 export function useSurfaces( processor: A2UIProcessor ): Surface[] {
-	const read = () => Array.from( processor.surfaces.values() );
-	const [ surfaces, setSurfaces ] = useState( read );
+	const [ state, setState ] = useState( () => ( {
+		processor,
+		surfaces: readSurfaces( processor ),
+	} ) );
 	useEffect( () => {
 		const sync = () =>
-			setSurfaces( Array.from( processor.surfaces.values() ) );
+			setState( { processor, surfaces: readSurfaces( processor ) } );
 		sync();
 		return processor.onSurfacesChanged( sync );
 	}, [ processor ] );
-	return surfaces;
+	// Until the effect has caught up with a new processor, the state still
+	// holds the previous processor's surfaces: never return those.
+	return state.processor === processor
+		? state.surfaces
+		: readSurfaces( processor );
 }
+
+const hasRootComponent = ( surface: Surface | undefined ) =>
+	Boolean( surface?.componentsModel.has( surface.rootId ) );
 
 /**
  * Whether a surface has its root component yet. The stream may define the
@@ -31,16 +43,17 @@ export function useSurfaces( processor: A2UIProcessor ): Surface[] {
  * @param surface The surface.
  */
 function useHasRoot( surface: Surface | undefined ): boolean {
-	const has = () => Boolean( surface?.componentsModel.has( surface.rootId ) );
-	const [ hasRoot, setHasRoot ] = useState( has );
+	const [ state, setState ] = useState( () => ( {
+		surface,
+		hasRoot: hasRootComponent( surface ),
+	} ) );
 	useEffect( () => {
+		const sync = () =>
+			setState( { surface, hasRoot: hasRootComponent( surface ) } );
+		sync();
 		if ( ! surface ) {
-			setHasRoot( false );
 			return undefined;
 		}
-		const sync = () =>
-			setHasRoot( surface.componentsModel.has( surface.rootId ) );
-		sync();
 		const created = surface.componentsModel.onCreated.subscribe( sync );
 		const deleted = surface.componentsModel.onDeleted.subscribe( sync );
 		return () => {
@@ -48,7 +61,10 @@ function useHasRoot( surface: Surface | undefined ): boolean {
 			deleted.unsubscribe();
 		};
 	}, [ surface ] );
-	return hasRoot;
+	// As in useSurfaces(): the state may still describe the previous surface.
+	return state.surface === surface
+		? state.hasRoot
+		: hasRootComponent( surface );
 }
 
 export interface A2UISurfaceProps {

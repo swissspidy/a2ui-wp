@@ -7,6 +7,7 @@ import {
 	A2UIRenderer,
 	BASIC_CATALOG_ID,
 	createWordPressComponent,
+	useSurfaces,
 	type ActionMessage,
 	type ViewProps,
 } from '@swissspidy/a2ui-wp';
@@ -317,5 +318,45 @@ describe( 'A2UIRenderer', () => {
 		} );
 		await settle();
 		expect( screen.getByText( 'empty' ) ).toBeTruthy();
+	} );
+	it( 'never renders the surfaces of a processor it no longer has', async () => {
+		const withSurface = ( id: string ) => {
+			const created = new A2UIProcessor();
+			created.processMessage( {
+				version: '1.0',
+				createSurface: {
+					surfaceId: id,
+					catalogId: BASIC_CATALOG_ID,
+					components: [
+						{ id: 'root', component: 'Text', text: `Text ${ id }` },
+					],
+				},
+			} );
+			return created;
+		};
+		const first = withSurface( 'first' );
+		const second = withSurface( 'second' );
+
+		// Every render must show the surfaces of the processor it was given.
+		const seen: Array< [ string, string[] ] > = [];
+		function Probe( { processor }: { processor: A2UIProcessor } ) {
+			const ids = useSurfaces( processor ).map( ( item ) => item.id );
+			seen.push( [ processor === first ? 'first' : 'second', ids ] );
+			return null;
+		}
+		const probe = render( <Probe processor={ first } /> );
+		probe.rerender( <Probe processor={ second } /> );
+		expect( seen.length ).toBeGreaterThan( 1 );
+		for ( const [ owner, ids ] of seen ) {
+			expect( ids ).toEqual( [ owner ] );
+		}
+
+		const renderer = render( <A2UIRenderer processor={ first } /> );
+		await settle();
+		expect( screen.getByText( 'Text first' ) ).toBeTruthy();
+		renderer.rerender( <A2UIRenderer processor={ second } /> );
+		await settle();
+		expect( screen.queryByText( 'Text first' ) ).toBeNull();
+		expect( screen.getByText( 'Text second' ) ).toBeTruthy();
 	} );
 } );
