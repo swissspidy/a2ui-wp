@@ -113,7 +113,10 @@ const isWord = ( char: string | undefined ) =>
  * cost linear time instead of the backtracking a regular expression needs.
  */
 class InlineScanner {
-	/** Per delimiter, the position from which no closer exists. */
+	/**
+	 * Per delimiter and range end, the position from which no closer exists
+	 * before that end.
+	 */
 	private readonly noCloserFrom = new Map< string, number >();
 
 	constructor( private readonly text: string ) {}
@@ -144,7 +147,7 @@ class InlineScanner {
 	 */
 	private closes( delimiter: Delimiter, index: number ): boolean {
 		const before = this.text[ index - 1 ];
-		if ( isSpace( before ) ) {
+		if ( isSpace( before ) || this.isEscaped( index ) ) {
 			return false;
 		}
 		if ( delimiter === '*' && before === '*' ) {
@@ -160,56 +163,97 @@ class InlineScanner {
 	}
 
 	/**
-	 * Position of the closer for an opener at `index`, or -1.
+	 * Whether the character at `index` is escaped by an odd number of
+	 * backslashes.
+	 * @param index Position of the character.
+	 */
+	private isEscaped( index: number ): boolean {
+		let backslashes = 0;
+		while ( this.text[ index - 1 - backslashes ] === '\\' ) {
+			backslashes++;
+		}
+		return backslashes % 2 === 1;
+	}
+
+	/**
+	 * Looks up whether an earlier search already found that no closer
+	 * exists between `from` and `end`.
+	 * @param key  Delimiter key.
+	 * @param from First position a closer may start at.
+	 * @param end  End of the range the closer has to fit in.
+	 */
+	private exhausted( key: string, from: number, end: number ): boolean {
+		const none = this.noCloserFrom.get( `${ key }@${ end }` );
+		return none !== undefined && from >= none;
+	}
+
+	/**
+	 * Records that no closer exists between `from` and `end`. Whether a
+	 * delimiter closes depends only on its own neighbours, so no later
+	 * opener in the same range finds one either.
+	 * @param key  Delimiter key.
+	 * @param from First position a closer may start at.
+	 * @param end  End of the range the closer has to fit in.
+	 */
+	private exhaust( key: string, from: number, end: number ): void {
+		const id = `${ key }@${ end }`;
+		this.noCloserFrom.set(
+			id,
+			Math.min( from, this.noCloserFrom.get( id ) ?? from )
+		);
+	}
+
+	/**
+	 * Position of the closer for an opener at `index` that ends by `end`,
+	 * or -1.
 	 * @param delimiter Delimiter.
 	 * @param index     Position of the opener.
+	 * @param end       End of the range the closer has to fit in.
 	 */
-	findCloser( delimiter: Delimiter, index: number ): number {
+	findCloser( delimiter: Delimiter, index: number, end: number ): number {
 		if ( ! this.opens( delimiter, index ) ) {
 			return -1;
 		}
 		const from = index + delimiter.length + 1;
-		const none = this.noCloserFrom.get( delimiter );
-		if ( none !== undefined && from >= none ) {
+		if ( this.exhausted( delimiter, from, end ) ) {
 			return -1;
 		}
 		let candidate = this.text.indexOf( delimiter, from );
-		while ( candidate !== -1 ) {
+		while ( candidate !== -1 && candidate + delimiter.length <= end ) {
 			if ( this.closes( delimiter, candidate ) ) {
 				return candidate;
 			}
 			candidate = this.text.indexOf( delimiter, candidate + 1 );
 		}
-		// Whether a delimiter closes depends only on its own neighbours, so
-		// no later opener finds a closer past here either.
-		this.noCloserFrom.set( delimiter, Math.min( from, none ?? from ) );
+		this.exhaust( delimiter, from, end );
 		return -1;
 	}
 
 	/**
-	 * End of the code span opened by the backtick run at `index`, or -1.
+	 * Start of the backtick run that closes the code span opened by the run
+	 * at `index`, if it ends by `end`, or -1.
 	 * @param index  Position of the run.
 	 * @param length Length of the run.
+	 * @param end    End of the range the code span has to fit in.
 	 */
-	findCodeCloser( index: number, length: number ): number {
+	findCodeCloser( index: number, length: number, end: number ): number {
 		const key = '`' + length;
-		const none = this.noCloserFrom.get( key );
 		const from = index + length;
-		if ( none !== undefined && from >= none ) {
+		if ( this.exhausted( key, from, end ) ) {
 			return -1;
 		}
 		let candidate = this.text.indexOf( '`', from );
-		while ( candidate !== -1 ) {
-			let end = candidate;
-			while ( this.text[ end ] === '`' ) {
-				end++;
+		while ( candidate !== -1 && candidate + length <= end ) {
+			let runEnd = candidate;
+			while ( this.text[ runEnd ] === '`' ) {
+				runEnd++;
 			}
-			if ( end - candidate === length && candidate > from ) {
+			if ( runEnd - candidate === length && candidate > from ) {
 				return candidate;
 			}
-			candidate = this.text.indexOf( '`', end );
+			candidate = this.text.indexOf( '`', runEnd );
 		}
-		this.noCloserFrom.set( key, Math.min( from, none ?? from ) );
+		this.exhaust( key, from, end );
 		return -1;
 	}
 }
@@ -265,8 +309,8 @@ function renderRange(
 				runEnd++;
 			}
 			const length = runEnd - index;
-			const closer = scanner.findCodeCloser( index, length );
-			if ( closer !== -1 && closer < end ) {
+			const closer = scanner.findCodeCloser( index, length, end );
+			if ( closer !== -1 ) {
 				const code = text.slice( runEnd, closer );
 				flush();
 				nodes.push( <code key={ k }>{ code.trim() || code }</code> );
@@ -284,8 +328,8 @@ function renderRange(
 			if ( ! text.startsWith( delimiter, index ) ) {
 				continue;
 			}
-			const closer = scanner.findCloser( delimiter, index );
-			if ( closer === -1 || closer + delimiter.length > end ) {
+			const closer = scanner.findCloser( delimiter, index, end );
+			if ( closer === -1 ) {
 				continue;
 			}
 			flush();

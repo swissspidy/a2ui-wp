@@ -31,6 +31,7 @@ describe( 'Markdown', () => {
 			'<p>snake_case_name and 2 * 3 * 4</p>'
 		);
 		expect( html( '\\*literal\\*' ) ).toBe( '<p>*literal*</p>' );
+		expect( html( '*a\\* b*' ) ).toBe( '<p><em>a* b</em></p>' );
 		expect( html( '``a ` b`` and `unclosed' ) ).toBe(
 			'<p><code>a ` b</code> and `unclosed</p>'
 		);
@@ -43,6 +44,8 @@ describe( 'Markdown', () => {
 			'**a'.repeat( 7000 ),
 			'*a'.repeat( 10000 ),
 			'_a '.repeat( 7000 ),
+			// Every inner `_` used to search up to the outer closer.
+			'_a '.repeat( 8000 ) + 'b_',
 		] ) {
 			const start = performance.now();
 			renderInlineMarkdown( text );
