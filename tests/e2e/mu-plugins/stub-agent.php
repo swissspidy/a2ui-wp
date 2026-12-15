@@ -21,7 +21,7 @@ namespace A2UIWP\Tests;
  * @return list<array<string, mixed>>
  */
 function stub_agent_response( $response, array $turn ): array {
-	$version = 'v0.9.1';
+	$version = '1.0';
 	$action  = is_array( $turn['action'] ) ? ( $turn['action']['action'] ?? [] ) : [];
 
 	if ( 'subscribe' === ( $action['name'] ?? null ) ) {
@@ -47,7 +47,7 @@ function stub_agent_response( $response, array $turn ): array {
 						[
 							'id'        => 'status',
 							'component' => 'Text',
-							'text'      => [ 'path' => '/status' ],
+							'text'      => [ '@path' => '/status' ],
 						],
 					],
 				],
@@ -60,7 +60,7 @@ function stub_agent_response( $response, array $turn ): array {
 			'version'       => $version,
 			'createSurface' => [
 				'surfaceId'     => 'main',
-				'catalogId'     => 'https://a2ui.org/specification/v0_9_1/catalogs/basic/catalog.json',
+				'catalogId'     => 'https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json',
 				'sendDataModel' => true,
 			],
 		],
@@ -82,17 +82,16 @@ function stub_agent_response( $response, array $turn ): array {
 					[
 						'id'        => 'title',
 						'component' => 'Text',
-						'variant'   => 'h3',
-						'text'      => (string) $turn['prompt'],
+						'text'      => '### ' . $turn['prompt'],
 					],
 					[
 						'id'        => 'email',
 						'component' => 'TextField',
 						'label'     => 'Email',
-						'value'     => [ 'path' => '/form/email' ],
+						'value'     => [ '@path' => '/form/email' ],
 					],
 					[
-						'id'        => 'submit-label',
+						'id'        => 'submitLabel',
 						'component' => 'Text',
 						'text'      => 'Subscribe',
 					],
@@ -100,11 +99,11 @@ function stub_agent_response( $response, array $turn ): array {
 						'id'        => 'submit',
 						'component' => 'Button',
 						'variant'   => 'primary',
-						'child'     => 'submit-label',
+						'child'     => 'submitLabel',
 						'action'    => [
 							'event' => [
 								'name'    => 'subscribe',
-								'context' => [ 'email' => [ 'path' => '/form/email' ] ],
+								'context' => [ 'email' => [ '@path' => '/form/email' ] ],
 							],
 						],
 					],
@@ -115,6 +114,7 @@ function stub_agent_response( $response, array $turn ): array {
 			'version'         => $version,
 			'updateDataModel' => [
 				'surfaceId' => 'main',
+				'path'      => '/',
 				'value'     => [ 'form' => [ 'email' => '' ] ],
 			],
 		],

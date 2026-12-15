@@ -1,3 +1,4 @@
+import { useId } from '@wordpress/element';
 import type { CSSProperties } from 'react';
 import {
 	__experimentalHStack as HStack,
@@ -7,11 +8,13 @@ import {
 	CardBody,
 	TabPanel,
 } from '@wordpress/components';
-import type { ChildList, DynamicString } from '@a2ui/web_core/v0_9';
-import { resolveString } from '../resolve.js';
-import type { A2UIComponentProps } from '../context.js';
-import { useResolveScope } from '../hooks.js';
-import { A2UIChildren, A2UINode } from '../node.js';
+import {
+	getAccessibility,
+	renderChild,
+	renderChildren,
+	type ChildRef,
+	type ViewProps,
+} from './shared.js';
 
 type Justify =
 	| 'start'
@@ -41,12 +44,12 @@ const ALIGN: Record< Align, CSSProperties[ 'alignItems' ] > = {
 };
 
 export interface RowProps {
-	children: ChildList;
+	children?: ChildRef[];
 	justify?: Justify;
 	align?: Align;
 }
 
-export function Row( { props }: A2UIComponentProps< RowProps > ) {
+export function Row( { props, buildChild }: ViewProps< RowProps > ) {
 	return (
 		<HStack
 			className="a2ui-wp-row"
@@ -55,14 +58,14 @@ export function Row( { props }: A2UIComponentProps< RowProps > ) {
 			justify={ JUSTIFY[ props.justify ?? 'start' ] }
 			alignment={ ALIGN[ props.align ?? 'stretch' ] }
 		>
-			<A2UIChildren>{ props.children }</A2UIChildren>
+			{ renderChildren( buildChild, props.children ) }
 		</HStack>
 	);
 }
 
 export type ColumnProps = RowProps;
 
-export function Column( { props }: A2UIComponentProps< ColumnProps > ) {
+export function Column( { props, buildChild }: ViewProps< ColumnProps > ) {
 	return (
 		<VStack
 			className="a2ui-wp-column"
@@ -70,18 +73,18 @@ export function Column( { props }: A2UIComponentProps< ColumnProps > ) {
 			justify={ JUSTIFY[ props.justify ?? 'start' ] }
 			alignment={ ALIGN[ props.align ?? 'stretch' ] }
 		>
-			<A2UIChildren>{ props.children }</A2UIChildren>
+			{ renderChildren( buildChild, props.children ) }
 		</VStack>
 	);
 }
 
 export interface ListProps {
-	children: ChildList;
+	children?: ChildRef[];
 	direction?: 'vertical' | 'horizontal';
 	align?: Align;
 }
 
-export function List( { props }: A2UIComponentProps< ListProps > ) {
+export function List( { props, buildChild }: ViewProps< ListProps > ) {
 	const horizontal = props.direction === 'horizontal';
 	const Stack = horizontal ? HStack : VStack;
 	return (
@@ -98,45 +101,50 @@ export function List( { props }: A2UIComponentProps< ListProps > ) {
 				alignment={ ALIGN[ props.align ?? 'stretch' ] }
 				justify="flex-start"
 			>
-				<A2UIChildren>{ props.children }</A2UIChildren>
+				{ renderChildren( buildChild, props.children ) }
 			</Stack>
 		</div>
 	);
 }
 
 export interface CardProps {
-	child: string;
+	child?: ChildRef;
 }
 
-export function Card( { props }: A2UIComponentProps< CardProps > ) {
+export function Card( { props, buildChild }: ViewProps< CardProps > ) {
 	return (
 		<WPCard className="a2ui-wp-card">
-			<CardBody>
-				<A2UINode id={ props.child } />
-			</CardBody>
+			<CardBody>{ renderChild( buildChild, props.child ) }</CardBody>
 		</WPCard>
 	);
 }
 
 export interface TabsProps {
-	tabs: Array< { title: DynamicString; child: string } >;
+	tabs?: Array< { title?: string; child?: ChildRef } >;
 }
 
-export function Tabs( { id, props }: A2UIComponentProps< TabsProps > ) {
-	const scope = useResolveScope();
+export function Tabs( { props, buildChild }: ViewProps< TabsProps > ) {
+	const id = useId();
 	const tabs = ( props.tabs ?? [] ).map( ( tab, index ) => ( {
 		name: `${ id }-tab-${ index }`,
-		title: resolveString( tab.title, scope ),
+		title: tab.title ?? '',
 		child: tab.child,
 	} ) );
 	if ( tabs.length === 0 ) {
 		return null;
 	}
 	return (
-		<TabPanel className="a2ui-wp-tabs" tabs={ tabs }>
-			{ ( tab ) => (
-				<A2UINode id={ ( tab as ( typeof tabs )[ number ] ).child } />
-			) }
+		<TabPanel
+			className="a2ui-wp-tabs"
+			tabs={ tabs }
+			aria-label={ getAccessibility( props ).label }
+		>
+			{ ( tab ) =>
+				renderChild(
+					buildChild,
+					( tab as ( typeof tabs )[ number ] ).child
+				)
+			}
 		</TabPanel>
 	);
 }
@@ -145,7 +153,7 @@ export interface DividerProps {
 	axis?: 'horizontal' | 'vertical';
 }
 
-export function Divider( { props }: A2UIComponentProps< DividerProps > ) {
+export function Divider( { props }: ViewProps< DividerProps > ) {
 	return (
 		<WPDivider orientation={ props.axis ?? 'horizontal' } margin={ 2 } />
 	);

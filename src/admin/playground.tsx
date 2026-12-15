@@ -31,7 +31,7 @@ import {
 import {
 	A2UIProcessor,
 	A2UIRenderer,
-	type ClientMessage,
+	type RendererMessage,
 } from '@swissspidy/a2ui-wp';
 import { agentSettings, askAgent, describeAgentError } from './agent';
 import { examples } from './examples';
@@ -45,13 +45,42 @@ interface LogEntry {
 interface Conversation {
 	prompt: string;
 	messages: unknown[];
+	/** The processor rendering this conversation's surfaces. */
+	processor: A2UIProcessor;
 }
 
 const toJsonl = ( messages: unknown[] ) =>
 	messages.map( ( message ) => JSON.stringify( message ) ).join( '\n' );
 
 export function Playground() {
-	const [ processor, setProcessor ] = useState( () => new A2UIProcessor() );
+	// Every processor reports to the current listener from the moment it is
+	// created, so errors about the first messages it processes are logged too.
+	const rendererMessageListener = useRef<
+		( message: RendererMessage, target: A2UIProcessor ) => void
+	>( () => {} );
+	// The processor on the stage. Set as soon as a replacement is created, so
+	// that a surface of the outgoing processor, which can still be on screen
+	// until the next render, no longer reaches the log or the agent.
+	const activeProcessor = useRef< A2UIProcessor | null >( null );
+	const createProcessor = useCallback( () => {
+		const created = new A2UIProcessor();
+		created.onRendererMessage( ( message ) => {
+			if ( activeProcessor.current === created ) {
+				rendererMessageListener.current( message, created );
+			}
+		} );
+		return created;
+	}, [] );
+	const [ processor, setProcessor ] = useState( createProcessor );
+	if ( activeProcessor.current === null ) {
+		activeProcessor.current = processor;
+	}
+	const replaceProcessor = () => {
+		const fresh = createProcessor();
+		activeProcessor.current = fresh;
+		setProcessor( fresh );
+		return fresh;
+	};
 	const [ exampleName, setExampleName ] = useState( examples[ 0 ].name );
 	const [ jsonl, setJsonl ] = useState( () =>
 		toJsonl( examples[ 0 ].messages )
@@ -105,9 +134,15 @@ export function Playground() {
 	// Sends an action back to the agent that built the surface, and applies
 	// the messages it answers with.
 	const continueConversation = useCallback(
-		( action: ClientMessage, dataModel: unknown ) => {
+		(
+			action: RendererMessage,
+			dataModel: unknown,
+			target: A2UIProcessor
+		) => {
 			const current = conversation.current;
-			if ( ! current ) {
+			// A control of a processor that is being replaced can still fire;
+			// its action belongs to no current conversation.
+			if ( ! current || current.processor !== target ) {
 				return;
 			}
 			setAgentBusy( true );
@@ -121,7 +156,7 @@ export function Playground() {
 					if ( conversation.current !== current ) {
 						return;
 					}
-					applyMessages( processor, messages );
+					applyMessages( current.processor, messages );
 					current.messages = [ ...current.messages, ...messages ];
 					setJsonl( toJsonl( current.messages ) );
 					setCursor( current.messages.length );
@@ -142,39 +177,39 @@ export function Playground() {
 				)
 				.finally( () => setAgentBusy( false ) );
 		},
-		[ append, applyMessages, processor ]
+		[ append, applyMessages ]
 	);
 
-	const onClientMessage = useCallback(
-		( message: ClientMessage ) => {
+	const onRendererMessage = useCallback(
+		( message: RendererMessage, target: A2UIProcessor ) => {
 			append(
-				'action' in message ? 'action' : 'error',
+				'error' in message ? 'error' : 'action',
 				JSON.stringify( message, null, 2 )
 			);
-			const dataModel = processor.getClientDataModel();
-			if ( 'action' in message && dataModel ) {
+			if ( ! ( 'action' in message ) ) {
+				return;
+			}
+			const dataModel = target.getRendererDataModel();
+			if ( dataModel ) {
 				append(
 					'info',
 					`sendDataModel snapshot:\n${ JSON.stringify( dataModel, null, 2 ) }`
 				);
 			}
-			if ( 'action' in message ) {
-				continueConversation( message, dataModel );
-			}
+			continueConversation( message, dataModel, target );
 		},
-		[ append, continueConversation, processor ]
+		[ append, continueConversation ]
 	);
 
-	// Wire the client → server channel for the current processor instance.
-	useEffect(
-		() => processor.onClientMessage( onClientMessage ),
-		[ processor, onClientMessage ]
-	);
+	// Point every processor at the latest listener.
+	useEffect( () => {
+		rendererMessageListener.current = onRendererMessage;
+	}, [ onRendererMessage ] );
 
 	const reset = () => {
 		generation.current++;
 		conversation.current = null;
-		setProcessor( new A2UIProcessor() );
+		replaceProcessor();
 		setCursor( 0 );
 		setLog( [] );
 	};
@@ -196,8 +231,7 @@ export function Playground() {
 	const renderAll = () => {
 		generation.current++;
 		conversation.current = null;
-		const fresh = new A2UIProcessor();
-		setProcessor( fresh );
+		const fresh = replaceProcessor();
 		setLog( [] );
 		send( fresh, 0, lines.length );
 	};
@@ -226,11 +260,10 @@ export function Playground() {
 			if ( current !== generation.current ) {
 				return;
 			}
-			const fresh = new A2UIProcessor();
-			setProcessor( fresh );
+			const fresh = replaceProcessor();
 			setLog( [] );
 			applyMessages( fresh, messages );
-			conversation.current = { prompt, messages };
+			conversation.current = { prompt, messages, processor: fresh };
 			setJsonl( toJsonl( messages ) );
 			setCursor( messages.length );
 		} catch ( error ) {
@@ -320,7 +353,7 @@ export function Playground() {
 								<VStack spacing={ 3 }>
 									<Text>
 										{ __(
-											'Pick an example, or paste an A2UI v0.9 stream (one JSON message per line), and render it with the WordPress component library. The messages the UI sends back to the agent show up in the log.',
+											'Pick an example, or paste an A2UI v1.0 stream (one JSON message per line), and render it with the WordPress component library. The messages the UI sends back to the agent show up in the log.',
 											'a2ui-wp'
 										) }
 									</Text>

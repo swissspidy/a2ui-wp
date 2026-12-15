@@ -3,14 +3,14 @@
 	"description": "Tabs with a child per tab, a Modal opened from a Button trigger, and Video / AudioPlayer components.",
 	"messages": [
 		{
-			"version": "v0.9.1",
+			"version": "1.0",
 			"createSurface": {
 				"surfaceId": "media",
-				"catalogId": "https://a2ui.org/specification/v0_9_1/catalogs/basic/catalog.json"
+				"catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
 			}
 		},
 		{
-			"version": "v0.9.1",
+			"version": "1.0",
 			"updateComponents": {
 				"surfaceId": "media",
 				"components": [
@@ -22,8 +22,7 @@
 					{
 						"id": "title",
 						"component": "Text",
-						"variant": "h2",
-						"text": "Release notes"
+						"text": "## Release notes"
 					},
 					{
 						"id": "tabs",
@@ -37,15 +36,15 @@
 					{
 						"id": "overview",
 						"component": "Column",
-						"children": [ "overview-text", "overview-list" ]
+						"children": [ "overviewText", "overviewList" ]
 					},
 					{
-						"id": "overview-text",
+						"id": "overviewText",
 						"component": "Text",
 						"text": "Highlights of this release:"
 					},
 					{
-						"id": "overview-list",
+						"id": "overviewList",
 						"component": "List",
 						"children": {
 							"path": "/highlights",
@@ -56,17 +55,17 @@
 						"id": "highlight",
 						"component": "Row",
 						"align": "center",
-						"children": [ "highlight-icon", "highlight-text" ]
+						"children": [ "highlightIcon", "highlightText" ]
 					},
 					{
-						"id": "highlight-icon",
+						"id": "highlightIcon",
 						"component": "Icon",
-						"name": { "path": "icon" }
+						"name": { "@path": "icon" }
 					},
 					{
-						"id": "highlight-text",
+						"id": "highlightText",
 						"component": "Text",
-						"text": { "path": "text" }
+						"text": { "@path": "text" }
 					},
 					{
 						"id": "video",
@@ -82,45 +81,47 @@
 					{
 						"id": "modal",
 						"component": "Modal",
-						"trigger": "modal-button",
-						"content": "modal-body",
-						"accessibility": { "label": "Upgrade details" }
+						"trigger": "modalButton",
+						"content": "modalBody",
+						"@accessibility": { "label": "Upgrade details" }
 					},
 					{
-						"id": "modal-button-label",
+						"id": "modalButtonLabel",
 						"component": "Text",
 						"text": "Show upgrade details"
 					},
 					{
-						"id": "modal-button",
+						"id": "modalButton",
 						"component": "Button",
-						"child": "modal-button-label",
+						"child": "modalButtonLabel",
 						"action": { "event": { "name": "open_details" } }
 					},
 					{
-						"id": "modal-body",
+						"id": "modalBody",
 						"component": "Column",
-						"children": [ "modal-text", "modal-close" ]
+						"children": [ "modalText", "modalClose" ]
 					},
 					{
-						"id": "modal-text",
+						"id": "modalText",
 						"component": "Text",
 						"text": "The upgrade runs in the background and takes about two minutes. Your site stays online."
 					},
 					{
-						"id": "modal-close-label",
+						"id": "modalCloseLabel",
 						"component": "Text",
 						"text": "Start upgrade"
 					},
 					{
-						"id": "modal-close",
+						"id": "modalClose",
 						"component": "Button",
 						"variant": "primary",
-						"child": "modal-close-label",
+						"child": "modalCloseLabel",
 						"action": {
 							"event": {
 								"name": "start_upgrade",
-								"context": { "version": { "path": "/version" } }
+								"context": {
+									"version": { "@path": "/version" }
+								}
 							}
 						}
 					}
@@ -128,14 +129,21 @@
 			}
 		},
 		{
-			"version": "v0.9.1",
+			"version": "1.0",
 			"updateDataModel": {
 				"surfaceId": "media",
+				"path": "/",
 				"value": {
 					"version": "7.1",
 					"highlights": [
-						{ "icon": "check", "text": "Faster block rendering" },
-						{ "icon": "star", "text": "New pattern library" },
+						{
+							"icon": "check",
+							"text": "Faster block rendering"
+						},
+						{
+							"icon": "star",
+							"text": "New pattern library"
+						},
 						{ "icon": "lock", "text": "Passkey sign-in" }
 					]
 				}

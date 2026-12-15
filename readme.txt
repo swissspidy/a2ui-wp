@@ -3,7 +3,7 @@
 Contributors:      swissspidy
 Tags:              ai, agents, a2ui, components, admin
 Requires at least: 7.1
-Tested up to:      7.1
+Tested up to:      7.2
 Requires PHP:      8.0
 Stable tag:        0.1.0
 License:           GPLv2 or later
@@ -25,7 +25,7 @@ This is a proof of concept. The agent is a demo: it has no tools and no access t
 
 = Which A2UI version is supported? =
 
-The basic catalog of A2UI v0.9.1. Messages tagged v0.9 are accepted too.
+A2UI v1.0 and its basic catalog. Earlier versions are not supported.
 
 = Does this talk to an agent? =
 

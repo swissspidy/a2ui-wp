@@ -1,28 +1,36 @@
 export {
 	A2UIRenderer,
 	A2UISurface,
+	useSurfaces,
 	type A2UIRendererProps,
 	type A2UISurfaceProps,
 } from './renderer.js';
-export { A2UINode, A2UIChildren } from './node.js';
-export { wordPressCatalog, createCatalog } from './catalog/index.js';
 export {
-	useProcessor,
-	useSurface,
-	useScopePath,
-	useCatalog,
-	type A2UIComponentProps,
-	type ComponentCatalog,
-} from './context.js';
+	wordPressViews,
+	implementComponents,
+	createWordPressComponent,
+	renderChild,
+	renderChildren,
+	getAccessibility,
+	ErrorText,
+	toText,
+	SUPPORTED_ICON_NAMES,
+	getWordPressIcon,
+	type ChildRef,
+	type CommonProps,
+	type ResolvedAccessibility,
+	type Validation,
+	type View,
+	type ViewProps,
+} from './catalog/index.js';
 export {
-	useResolveScope,
-	useDynamicValue,
-	useDynamicString,
-	useDynamicNumber,
-	useDynamicBoolean,
-	useDynamicStringList,
-	useBoundValue,
-	useChecks,
-	useAction,
-	useAccessibility,
-} from './hooks.js';
+	parseMarkdownBlocks,
+	renderInlineMarkdown,
+	type MarkdownBlock,
+} from './markdown.js';
+// The binder API that custom components are built on.
+export {
+	createComponentImplementation,
+	type ReactComponentImplementation,
+	type ReactA2uiComponentProps,
+} from '@a2ui/react';

@@ -3,19 +3,23 @@
 	"description": "A List whose children are a template expanded over an array in the data model, with relative bindings and formatCurrency / pluralize.",
 	"messages": [
 		{
-			"version": "v0.9.1",
+			"version": "1.0",
 			"createSurface": {
 				"surfaceId": "order",
-				"catalogId": "https://a2ui.org/specification/v0_9_1/catalogs/basic/catalog.json",
+				"catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
 				"sendDataModel": true
 			}
 		},
 		{
-			"version": "v0.9.1",
+			"version": "1.0",
 			"updateComponents": {
 				"surfaceId": "order",
 				"components": [
-					{ "id": "root", "component": "Card", "child": "layout" },
+					{
+						"id": "root",
+						"component": "Card",
+						"child": "layout"
+					},
 					{
 						"id": "layout",
 						"component": "Column",
@@ -24,26 +28,27 @@
 							"count",
 							"items",
 							"divider",
-							"total-row",
+							"totalRow",
 							"checkout"
 						]
 					},
 					{
 						"id": "title",
 						"component": "Text",
-						"variant": "h2",
-						"text": { "path": "/storeName" }
+						"text": {
+							"@call": "formatString",
+							"args": { "value": "## ${/storeName}" }
+						}
 					},
 					{
 						"id": "count",
 						"component": "Text",
 						"variant": "caption",
 						"text": {
-							"call": "formatString",
+							"@call": "formatString",
 							"args": {
 								"value": "${/itemCount} ${pluralize(value: ${/itemCount}, one: 'item', other: 'items')} in your cart"
-							},
-							"returnType": "string"
+							}
 						}
 					},
 					{
@@ -51,76 +56,70 @@
 						"component": "List",
 						"children": {
 							"path": "/items",
-							"componentId": "item-template"
+							"componentId": "itemTemplate"
 						}
 					},
 					{
-						"id": "item-template",
+						"id": "itemTemplate",
 						"component": "Row",
 						"justify": "spaceBetween",
 						"align": "center",
-						"children": [ "item-details", "item-price" ]
+						"children": [ "itemDetails", "itemPrice" ]
 					},
 					{
-						"id": "item-details",
+						"id": "itemDetails",
 						"component": "Column",
-						"children": [ "item-name", "item-meta" ]
+						"children": [ "itemName", "itemMeta" ]
 					},
 					{
-						"id": "item-name",
+						"id": "itemName",
 						"component": "Text",
-						"text": { "path": "name" }
+						"text": { "@path": "name" }
 					},
 					{
-						"id": "item-meta",
+						"id": "itemMeta",
 						"component": "Text",
 						"variant": "caption",
 						"text": {
-							"call": "formatString",
-							"args": { "value": "Qty ${quantity} · ${sku}" },
-							"returnType": "string"
+							"@call": "formatString",
+							"args": { "value": "Qty ${quantity} · ${sku}" }
 						}
 					},
 					{
-						"id": "item-price",
+						"id": "itemPrice",
 						"component": "Text",
 						"text": {
-							"call": "formatCurrency",
+							"@call": "formatCurrency",
 							"args": {
-								"value": { "path": "price" },
+								"value": { "@path": "price" },
 								"currency": "EUR"
-							},
-							"returnType": "string"
+							}
 						}
 					},
 					{ "id": "divider", "component": "Divider" },
 					{
-						"id": "total-row",
+						"id": "totalRow",
 						"component": "Row",
 						"justify": "spaceBetween",
-						"children": [ "total-label", "total-value" ]
+						"children": [ "totalLabel", "totalValue" ]
 					},
 					{
-						"id": "total-label",
+						"id": "totalLabel",
 						"component": "Text",
-						"variant": "h4",
-						"text": "Total"
+						"text": "#### Total"
 					},
 					{
-						"id": "total-value",
+						"id": "totalValue",
 						"component": "Text",
-						"variant": "h4",
 						"text": {
-							"call": "formatCurrency",
+							"@call": "formatString",
 							"args": {
-								"value": { "path": "/total" },
-								"currency": "EUR"
-							},
-							"returnType": "string"
+								"value": "#### ${formatCurrency(value: ${/total}, currency: 'EUR')}"
+							}
 						}
 					},
 					{
-						"id": "checkout-label",
+						"id": "checkoutLabel",
 						"component": "Text",
 						"text": "Checkout"
 					},
@@ -128,13 +127,13 @@
 						"id": "checkout",
 						"component": "Button",
 						"variant": "primary",
-						"child": "checkout-label",
+						"child": "checkoutLabel",
 						"action": {
 							"event": {
 								"name": "checkout",
 								"context": {
-									"total": { "path": "/total" },
-									"items": { "path": "/items" }
+									"total": { "@path": "/total" },
+									"items": { "@path": "/items" }
 								}
 							}
 						}
@@ -143,9 +142,10 @@
 			}
 		},
 		{
-			"version": "v0.9.1",
+			"version": "1.0",
 			"updateDataModel": {
 				"surfaceId": "order",
+				"path": "/",
 				"value": {
 					"storeName": "Block Bakery",
 					"itemCount": 3,
@@ -168,7 +168,7 @@
 			}
 		},
 		{
-			"version": "v0.9.1",
+			"version": "1.0",
 			"updateDataModel": {
 				"surfaceId": "order",
 				"path": "/items/2",
@@ -181,7 +181,7 @@
 			}
 		},
 		{
-			"version": "v0.9.1",
+			"version": "1.0",
 			"updateDataModel": {
 				"surfaceId": "order",
 				"path": "/itemCount",
@@ -189,7 +189,7 @@
 			}
 		},
 		{
-			"version": "v0.9.1",
+			"version": "1.0",
 			"updateDataModel": {
 				"surfaceId": "order",
 				"path": "/total",

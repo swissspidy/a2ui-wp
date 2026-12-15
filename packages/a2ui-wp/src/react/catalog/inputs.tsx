@@ -1,4 +1,4 @@
-import { useState } from '@wordpress/element';
+import { useId, useState } from '@wordpress/element';
 import {
 	BaseControl,
 	Button as WPButton,
@@ -21,33 +21,18 @@ import {
 } from '@wordpress/components';
 import { calendar } from '@wordpress/icons';
 import { __ } from '@wordpress/i18n';
-import type {
-	Action,
-	CheckRule,
-	DynamicBoolean,
-	DynamicNumber,
-	DynamicString,
-	DynamicStringList,
-} from '@a2ui/web_core/v0_9';
-import { coerceToString, resolveString } from '../resolve.js';
-import type { A2UIComponentProps } from '../context.js';
 import {
-	useAccessibility,
-	useAction,
-	useBoundValue,
-	useChecks,
-	useDynamicString,
-	useResolveScope,
-} from '../hooks.js';
-import { A2UINode } from '../node.js';
+	ErrorText,
+	getAccessibility,
+	renderChild,
+	toText,
+	type ChildRef,
+	type Validation,
+	type ViewProps,
+} from './shared.js';
 
-interface Checkable {
-	checks?: CheckRule[];
-	accessibility?: { label?: DynamicString; description?: DynamicString };
-}
+type Setter< T > = ( value: T ) => void;
 
-const toStringValue = ( value: unknown ) => coerceToString( value );
-const toBoolean = ( value: unknown ) => Boolean( value );
 const toStringList = ( value: unknown ): string[] => {
 	if ( Array.isArray( value ) ) {
 		return value.map( String );
@@ -55,29 +40,22 @@ const toStringList = ( value: unknown ): string[] => {
 	return typeof value === 'string' && value !== '' ? [ value ] : [];
 };
 
-function ErrorText( { messages }: { messages: string[] } ) {
-	if ( messages.length === 0 ) {
-		return null;
-	}
-	return (
-		<WPText
-			className="a2ui-wp-error"
-			isDestructive
-			size="small"
-			as="p"
-			style={ { margin: 0 } }
-		>
-			{ messages.join( ' ' ) }
-		</WPText>
-	);
+/**
+ * Messages of failed checks that don't block, with a `warning` or `info` severity.
+ * @param props
+ */
+function notices( props: Validation ): string[] {
+	return ( props.validationResults ?? [] )
+		.filter( ( result ) => ! result.valid && result.severity !== 'error' )
+		.map( ( result ) => result.message );
 }
 
 // ---------------------------------------------------------------------------
 
-export interface ButtonProps extends Checkable {
-	child: string;
+export interface ButtonProps extends Validation {
+	child?: ChildRef;
 	variant?: 'default' | 'primary' | 'borderless';
-	action: Action;
+	action?: () => Promise< void >;
 }
 
 const BUTTON_VARIANTS = {
@@ -86,36 +64,45 @@ const BUTTON_VARIANTS = {
 	borderless: 'tertiary',
 } as const;
 
-export function Button( { id, props }: A2UIComponentProps< ButtonProps > ) {
-	const { valid, messages } = useChecks( props.checks );
-	const fire = useAction( props.action, id );
-	const a11y = useAccessibility( props.accessibility );
-	const disabled = ! valid;
+export function Button( {
+	props,
+	buildChild,
+	accessibilityRef,
+}: ViewProps< ButtonProps > ) {
+	const disabled = props.isValid === false;
 	return (
 		<WPButton
+			ref={ accessibilityRef }
 			className="a2ui-wp-button"
 			variant={ BUTTON_VARIANTS[ props.variant ?? 'default' ] }
 			__next40pxDefaultSize
 			disabled={ disabled }
 			accessibleWhenDisabled
-			label={ a11y.label }
-			description={ disabled ? messages[ 0 ] : a11y.description }
-			showTooltip={ Boolean( a11y.label ) }
-			onClick={ fire }
+			description={
+				disabled ? props.validationErrors?.join( ' ' ) : undefined
+			}
+			onClick={ () => {
+				props.action?.().catch( ( error: unknown ) => {
+					// eslint-disable-next-line no-console
+					console.error( '[a2ui-wp] action failed:', error );
+				} );
+			} }
 			style={ { justifyContent: 'center' } }
 		>
-			{ props.child ? <A2UINode id={ props.child } /> : null }
+			{ renderChild( buildChild, props.child ) }
 		</WPButton>
 	);
 }
 
 // ---------------------------------------------------------------------------
 
-export interface TextFieldProps extends Checkable {
-	label: DynamicString;
-	value?: DynamicString;
+export interface TextFieldProps extends Validation {
+	label?: string;
+	value?: string;
+	setValue?: Setter< string >;
+	/** Hint shown while the field is empty. */
+	placeholder?: string;
 	variant?: 'shortText' | 'longText' | 'number' | 'obscured';
-	validationRegexp?: string;
 }
 
 const INPUT_TYPES = {
@@ -126,102 +113,123 @@ const INPUT_TYPES = {
 } as const;
 
 export function TextField( {
-	id,
 	props,
-}: A2UIComponentProps< TextFieldProps > ) {
-	const label = useDynamicString( props.label );
-	const [ value, setValue ] = useBoundValue(
-		props.value ?? '',
-		toStringValue
-	);
+	accessibilityRef,
+	validationErrorsRef,
+}: ViewProps< TextFieldProps > ) {
+	const id = useId();
+	const value =
+		props.value === undefined || props.value === null
+			? ''
+			: String( props.value );
 	const [ touched, setTouched ] = useState( false );
-	const regexpRule: CheckRule[] = props.validationRegexp
-		? [
-				{
-					condition: {
-						call: 'regex',
-						args: {
-							value: props.value ?? '',
-							pattern: props.validationRegexp,
-						},
-					},
-					message: __( 'Invalid format.', 'a2ui-wp' ),
-				},
-			]
-		: [];
-	const { valid, messages } = useChecks( props.checks, regexpRule );
-	const showError = touched && ! valid;
+	const messages = props.validationErrors ?? [];
+	const hints = notices( props );
+	const showError = touched && messages.length > 0;
 	const onChange = ( next: string ) => {
 		setTouched( true );
-		setValue( next );
+		props.setValue?.( next );
 	};
+	const help =
+		showError || ( touched && hints.length > 0 ) ? (
+			<>
+				<ErrorText
+					ref={ validationErrorsRef }
+					messages={ showError ? messages : [] }
+				/>
+				{ hints.length > 0 ? (
+					<WPText
+						className="a2ui-wp-notice"
+						variant="muted"
+						size="small"
+						as="p"
+						style={ { margin: 0 } }
+					>
+						{ hints.join( ' ' ) }
+					</WPText>
+				) : null }
+			</>
+		) : undefined;
 	const common = {
+		ref: accessibilityRef,
 		className: `a2ui-wp-text-field${ showError ? ' is-invalid' : '' }`,
-		label,
+		label: props.label ?? '',
 		value,
 		onChange,
+		placeholder: props.placeholder || undefined,
 		__nextHasNoMarginBottom: true as const,
-		help: showError ? <ErrorText messages={ messages } /> : undefined,
-		id: `a2ui-${ id }`,
+		help,
 	};
 	if ( props.variant === 'longText' ) {
-		// TextareaControl labels its own instance id: an `id` would reach the
-		// textarea but not the label, leaving the field unlabelled.
-		const { id: _id, ...textarea } = common;
-		return <TextareaControl { ...textarea } rows={ 4 } />;
+		// TextareaControl labels its own instance id.
+		return <TextareaControl { ...common } rows={ 4 } />;
 	}
 	const type = INPUT_TYPES[ props.variant ?? 'shortText' ];
-	return <TextControl { ...common } type={ type } __next40pxDefaultSize />;
-}
-
-// ---------------------------------------------------------------------------
-
-export interface CheckBoxProps extends Checkable {
-	label: DynamicString;
-	value: DynamicBoolean;
-}
-
-export function CheckBox( { props }: A2UIComponentProps< CheckBoxProps > ) {
-	const label = useDynamicString( props.label );
-	const [ checked, setChecked ] = useBoundValue(
-		props.value ?? false,
-		toBoolean
-	);
-	const { valid, messages } = useChecks( props.checks );
 	return (
-		<CheckboxControl
-			className="a2ui-wp-checkbox"
-			label={ label }
-			checked={ checked }
-			onChange={ setChecked }
-			__nextHasNoMarginBottom
-			help={ ! valid ? <ErrorText messages={ messages } /> : undefined }
+		<TextControl
+			{ ...common }
+			id={ `a2ui-${ id }` }
+			type={ type }
+			__next40pxDefaultSize
 		/>
 	);
 }
 
 // ---------------------------------------------------------------------------
 
-export interface ChoicePickerProps extends Checkable {
-	label?: DynamicString;
+export interface CheckBoxProps extends Validation {
+	label?: string;
+	value?: boolean;
+	setValue?: Setter< boolean >;
+}
+
+export function CheckBox( {
+	props,
+	validationErrorsRef,
+}: ViewProps< CheckBoxProps > ) {
+	// CheckboxControl doesn't forward a ref, so the host element carries the
+	// accessibility attributes.
+	return (
+		<CheckboxControl
+			className="a2ui-wp-checkbox"
+			label={ props.label ?? '' }
+			checked={ Boolean( props.value ) }
+			onChange={ ( next ) => props.setValue?.( next ) }
+			__nextHasNoMarginBottom
+			help={
+				props.isValid === false ? (
+					<ErrorText
+						ref={ validationErrorsRef }
+						messages={ props.validationErrors }
+					/>
+				) : undefined
+			}
+		/>
+	);
+}
+
+// ---------------------------------------------------------------------------
+
+export interface ChoicePickerProps extends Validation {
+	label?: string;
 	variant?: 'mutuallyExclusive' | 'multipleSelection';
-	options: Array< { label: DynamicString; value: string } >;
-	value: DynamicStringList;
+	options?: Array< { label?: string; value: string } >;
+	value?: string[] | string;
+	setValue?: Setter< string[] >;
 	displayStyle?: 'checkbox' | 'chips';
 	filterable?: boolean;
 }
 
 export function ChoicePicker( {
-	id,
 	props,
-}: A2UIComponentProps< ChoicePickerProps > ) {
-	const scope = useResolveScope();
-	const label = useDynamicString( props.label ?? '' );
-	const [ selected, setSelected ] = useBoundValue(
-		props.value ?? [],
-		toStringList
-	);
-	const { valid, messages } = useChecks( props.checks );
+	validationErrorsRef,
+}: ViewProps< ChoicePickerProps > ) {
+	const id = useId();
+	const label = props.label ?? '';
+	const selected = toStringList( props.value );
+	const setSelected = ( next: string[] ) => props.setValue?.( next );
+	const valid = props.isValid !== false;
+	const messages = props.validationErrors;
 	const [ filter, setFilter ] = useState( '' );
 
 	const multiple = props.variant === 'multipleSelection';
@@ -229,7 +237,7 @@ export function ChoicePicker( {
 	const options = ( props.options ?? [] )
 		.map( ( option ) => ( {
 			value: String( option.value ),
-			label: resolveString( option.label, scope ),
+			label: toText( option.label ?? option.value ),
 		} ) )
 		.filter(
 			( option ) =>
@@ -338,7 +346,12 @@ export function ChoicePicker( {
 					/>
 				) : null }
 				{ control }
-				{ ! valid ? <ErrorText messages={ messages } /> : null }
+				{ ! valid ? (
+					<ErrorText
+						ref={ validationErrorsRef }
+						messages={ messages }
+					/>
+				) : null }
 			</VStack>
 		</BaseControl>
 	);
@@ -346,29 +359,49 @@ export function ChoicePicker( {
 
 // ---------------------------------------------------------------------------
 
-export interface SliderProps extends Checkable {
-	label?: DynamicString;
+export interface SliderProps extends Validation {
+	label?: string;
 	min?: number;
-	max: number;
-	value: DynamicNumber;
+	max?: number;
+	value?: number;
+	setValue?: Setter< number >;
+	/** Number of discrete divisions between `min` and `max` (A2UI v1.0). */
+	steps?: number;
 }
 
-export function Slider( { props }: A2UIComponentProps< SliderProps > ) {
-	const label = useDynamicString( props.label ?? '' );
+export function Slider( {
+	props,
+	accessibilityRef,
+	validationErrorsRef,
+}: ViewProps< SliderProps > ) {
+	const label = props.label ?? '';
 	const min = props.min ?? 0;
 	const max = props.max ?? 100;
-	const [ value, setValue ] = useBoundValue( props.value ?? min, ( raw ) => {
-		const n = Number( raw );
-		return Number.isNaN( n ) ? min : n;
-	} );
+	const step =
+		typeof props.steps === 'number' && props.steps >= 1 && max > min
+			? ( max - min ) / Math.floor( props.steps )
+			: undefined;
+	const raw = Number( props.value ?? min );
+	const value = Number.isNaN( raw ) ? min : raw;
 	return (
 		<RangeControl
+			ref={ accessibilityRef }
 			className="a2ui-wp-slider"
 			label={ label || undefined }
 			min={ min }
 			max={ max }
+			step={ step }
+			withInputField={ step === undefined }
+			help={
+				props.isValid === false ? (
+					<ErrorText
+						ref={ validationErrorsRef }
+						messages={ props.validationErrors }
+					/>
+				) : undefined
+			}
 			value={ value }
-			onChange={ ( next ) => setValue( next ?? min ) }
+			onChange={ ( next ) => props.setValue?.( next ?? min ) }
 			__nextHasNoMarginBottom
 			__next40pxDefaultSize
 		/>
@@ -377,13 +410,14 @@ export function Slider( { props }: A2UIComponentProps< SliderProps > ) {
 
 // ---------------------------------------------------------------------------
 
-export interface DateTimeInputProps extends Checkable {
-	value: DynamicString;
+export interface DateTimeInputProps extends Validation {
+	value?: string;
+	setValue?: Setter< string >;
 	enableDate?: boolean;
 	enableTime?: boolean;
-	min?: DynamicString;
-	max?: DynamicString;
-	label?: DynamicString;
+	min?: string;
+	max?: string;
+	label?: string;
 }
 
 function formatDisplay(
@@ -412,16 +446,16 @@ function formatDisplay(
 }
 
 export function DateTimeInput( {
-	id,
 	props,
-}: A2UIComponentProps< DateTimeInputProps > ) {
-	const label = useDynamicString( props.label ?? '' );
-	const min = useDynamicString( props.min ?? '' );
-	const max = useDynamicString( props.max ?? '' );
-	const [ value, setValue ] = useBoundValue(
-		props.value ?? '',
-		toStringValue
-	);
+	accessibilityRef,
+	validationErrorsRef,
+}: ViewProps< DateTimeInputProps > ) {
+	const id = useId();
+	const label = props.label ?? '';
+	const min = props.min ?? '';
+	const max = props.max ?? '';
+	const value = props.value ? String( props.value ) : '';
+	const setValue = ( next: string ) => props.setValue?.( next );
 	const withDate = props.enableDate ?? true;
 	const withTime = props.enableTime ?? false;
 
@@ -472,6 +506,7 @@ export function DateTimeInput( {
 				popoverProps={ { placement: 'bottom-start' } }
 				renderToggle={ ( { isOpen, onToggle } ) => (
 					<WPButton
+						ref={ accessibilityRef }
 						id={ controlId }
 						variant="secondary"
 						icon={ calendar }
@@ -484,6 +519,12 @@ export function DateTimeInput( {
 				) }
 				renderContent={ renderPicker }
 			/>
+			{ props.isValid === false ? (
+				<ErrorText
+					ref={ validationErrorsRef }
+					messages={ props.validationErrors }
+				/>
+			) : null }
 		</BaseControl>
 	);
 }
@@ -491,14 +532,13 @@ export function DateTimeInput( {
 // ---------------------------------------------------------------------------
 
 export interface ModalProps {
-	trigger?: string;
-	content?: string;
-	accessibility?: { label?: DynamicString; description?: DynamicString };
+	trigger?: ChildRef;
+	content?: ChildRef;
 }
 
-export function Modal( { props }: A2UIComponentProps< ModalProps > ) {
+export function Modal( { props, buildChild }: ViewProps< ModalProps > ) {
 	const [ open, setOpen ] = useState( false );
-	const a11y = useAccessibility( props.accessibility );
+	const a11y = getAccessibility( props );
 	return (
 		<>
 			{ props.trigger ? (
@@ -510,7 +550,7 @@ export function Modal( { props }: A2UIComponentProps< ModalProps > ) {
 					style={ { display: 'inline-block' } }
 					onClick={ () => setOpen( true ) }
 				>
-					<A2UINode id={ props.trigger } />
+					{ renderChild( buildChild, props.trigger ) }
 				</div>
 			) : null }
 			{ open && props.content ? (
@@ -520,7 +560,7 @@ export function Modal( { props }: A2UIComponentProps< ModalProps > ) {
 					contentLabel={ a11y.label ?? __( 'Dialog', 'a2ui-wp' ) }
 					onRequestClose={ () => setOpen( false ) }
 				>
-					<A2UINode id={ props.content } />
+					{ renderChild( buildChild, props.content ) }
 				</WPModal>
 			) : null }
 		</>

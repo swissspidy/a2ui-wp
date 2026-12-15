@@ -1,21 +1,24 @@
 {
 	"name": "Profile card",
-	"description": "Card, Row, Column, Image, Icon, Text variants, Divider and a Button that sends a server event with a bound context value.",
+	"description": "Card, Row (with a weighted child), Column, Image, Icon, Markdown headings and captions, Divider and a Button that sends an agent event with a bound context value.",
 	"messages": [
 		{
-			"version": "v0.9.1",
+			"version": "1.0",
 			"createSurface": {
 				"surfaceId": "profile",
-				"catalogId": "https://a2ui.org/specification/v0_9_1/catalogs/basic/catalog.json",
-				"theme": { "primaryColor": "#7f54b3" }
+				"catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
 			}
 		},
 		{
-			"version": "v0.9.1",
+			"version": "1.0",
 			"updateComponents": {
 				"surfaceId": "profile",
 				"components": [
-					{ "id": "root", "component": "Card", "child": "layout" },
+					{
+						"id": "root",
+						"component": "Card",
+						"child": "layout"
+					},
 					{
 						"id": "layout",
 						"component": "Column",
@@ -32,7 +35,7 @@
 						"component": "Image",
 						"variant": "avatar",
 						"fit": "cover",
-						"url": { "path": "/user/avatar" },
+						"url": { "@path": "/user/avatar" },
 						"description": "Avatar"
 					},
 					{
@@ -43,72 +46,75 @@
 					{
 						"id": "name",
 						"component": "Text",
-						"variant": "h3",
 						"text": {
-							"call": "formatString",
+							"@call": "formatString",
 							"args": {
-								"value": "${/user/firstName} ${/user/lastName}"
-							},
-							"returnType": "string"
+								"value": "### ${/user/firstName} ${/user/lastName}"
+							}
 						}
 					},
 					{
 						"id": "role",
 						"component": "Text",
 						"variant": "caption",
-						"text": { "path": "/user/role" }
+						"text": { "@path": "/user/role" }
 					},
 					{ "id": "divider", "component": "Divider" },
 					{
 						"id": "bio",
 						"component": "Row",
 						"align": "start",
-						"children": [ "info-icon", "bio-text" ]
+						"children": [ "infoIcon", "bioText" ]
 					},
-					{ "id": "info-icon", "component": "Icon", "name": "info" },
 					{
-						"id": "bio-text",
+						"id": "infoIcon",
+						"component": "Icon",
+						"name": "info"
+					},
+					{
+						"id": "bioText",
 						"component": "Text",
-						"text": { "path": "/user/bio" }
+						"weight": 1,
+						"text": { "@path": "/user/bio" }
 					},
 					{
 						"id": "actions",
 						"component": "Row",
 						"justify": "end",
-						"children": [ "site-button", "follow-button" ]
+						"children": [ "siteButton", "followButton" ]
 					},
 					{
-						"id": "site-button-label",
+						"id": "siteButtonLabel",
 						"component": "Text",
 						"text": "Visit site"
 					},
 					{
-						"id": "site-button",
+						"id": "siteButton",
 						"component": "Button",
 						"variant": "borderless",
-						"child": "site-button-label",
+						"child": "siteButtonLabel",
 						"action": {
 							"functionCall": {
-								"call": "openUrl",
+								"@call": "openUrl",
 								"args": { "url": "https://wordpress.org/" }
 							}
 						}
 					},
 					{
-						"id": "follow-button-label",
+						"id": "followButtonLabel",
 						"component": "Text",
 						"text": "Follow"
 					},
 					{
-						"id": "follow-button",
+						"id": "followButton",
 						"component": "Button",
 						"variant": "primary",
-						"child": "follow-button-label",
+						"child": "followButtonLabel",
 						"action": {
 							"event": {
 								"name": "follow_user",
 								"context": {
-									"userId": { "path": "/user/id" },
+									"userId": { "@path": "/user/id" },
 									"source": "profile-card"
 								}
 							}
@@ -118,9 +124,10 @@
 			}
 		},
 		{
-			"version": "v0.9.1",
+			"version": "1.0",
 			"updateDataModel": {
 				"surfaceId": "profile",
+				"path": "/",
 				"value": {
 					"user": {
 						"id": "u_42",
