@@ -4,7 +4,7 @@
 
 Renders agent-generated [A2UI](https://a2ui.org/) surfaces inside wp-admin with the WordPress component library. Proof of concept.
 
-A2UI (Agent-to-User Interface) is a protocol that lets an agent describe a user interface as a flat, streamable JSON structure that the host renders with its own native components. This plugin is the "native components" half for WordPress: it takes A2UI v0.9.x messages and renders them with [`@wordpress/components`](https://github.com/WordPress/gutenberg/tree/trunk/packages/components), the same components wp-admin and the block editor use, so agent-generated UI looks and behaves like the rest of the admin.
+A2UI (Agent-to-User Interface) is a protocol that lets an agent describe a user interface as a flat, streamable JSON structure that the host renders with its own native components. This plugin is the "native components" half for WordPress: it takes A2UI v1.0 messages (v0.9.x streams are accepted too) and renders them with [`@wordpress/components`](https://github.com/WordPress/gutenberg/tree/trunk/packages/components), the same components wp-admin and the block editor use, so agent-generated UI looks and behaves like the rest of the admin.
 
 ## Quick Start
 
@@ -26,35 +26,37 @@ Use [WordPress Playground](https://wordpress.org/playground/) to try this plugin
 
 The plugin registers one admin page and one script. The renderer itself lives in [`packages/a2ui-wp`](./packages/a2ui-wp), which is also published to npm as [`@swissspidy/a2ui-wp`](https://www.npmjs.com/package/@swissspidy/a2ui-wp). The script contains three layers:
 
-- `packages/a2ui-wp/src/core/` wraps [`@a2ui/web_core`](https://www.npmjs.com/package/@a2ui/web_core), the reference implementation of the A2UI client side. Message processing, the per-surface data model, data binding, the `${...}` expression syntax and the basic catalog's functions all come from there. The wrapper adds a change counter for React, wraps outgoing `action` and `error` messages in their envelope, and reads JSON Lines.
-- `packages/a2ui-wp/src/react/` is the React layer: `<A2UIRenderer>` / `<A2UISurface>`, hooks for catalog components (`useDynamicString`, `useBoundValue`, `useChecks`, `useAction`), and the component catalog that maps every basic catalog component onto `@wordpress/components`.
+- `packages/a2ui-wp/src/core/` wraps [`@a2ui/web_core`](https://www.npmjs.com/package/@a2ui/web_core), the reference implementation of the A2UI renderer side. Message processing for v1.0 and v0.9.x, validation, the per-surface data model, data binding, the `${...}` expression syntax, the basic catalog's functions and the outgoing `action`, `error`, `callAgentFunction` and `rendererFunctionResponse` envelopes all come from there. The wrapper registers the WordPress catalogs, reports render-time expression errors back to the agent, and reads JSON Lines.
+- `packages/a2ui-wp/src/react/` is the React layer, built on [`@a2ui/react`](https://www.npmjs.com/package/@a2ui/react), the official React renderer. Its `<A2uiSurface>` subscribes to the surface model, and its `createComponentImplementation()` binder resolves each component's dynamic properties, writes two-way bindings back to the data model, runs `@checks` and applies `@accessibility`. This package adds `<A2UIRenderer>` / `<A2UISurface>` for a whole processor, and the views that draw every basic catalog component with `@wordpress/components`.
 - `src/admin/` is the playground page, with the example streams as hard-coded JSON.
 - `inc/agent.php` is a small demo agent: a REST endpoint that asks the site's AI provider for A2UI messages.
 
-The bundle is built with `@wordpress/scripts`, so `@wordpress/components`, `@wordpress/element` and `@wordpress/i18n` resolve to the copies WordPress already loads rather than being bundled. What ships is `@a2ui/web_core` (its Lit components are tree-shaken out), the catalog, and the playground.
+The bundle is built with `@wordpress/scripts`, so `@wordpress/components`, `@wordpress/element` and `@wordpress/i18n` resolve to the copies WordPress already loads rather than being bundled. What ships is `@a2ui/web_core` (its Lit components are tree-shaken out), `@a2ui/react`, the WordPress views, and the playground.
 
 ### Component mapping
 
-| A2UI (basic catalog v0.9.1) | `@wordpress/components` |
+| A2UI (basic catalog v1.0) | `@wordpress/components` |
 | --- | --- |
-| `Text` (`h1`–`h5`, `body`, `caption`) | `Heading`, `Text` |
+| `Text` (`body`, `caption`; Markdown headings, lists, emphasis and code; v0.9's `h1`–`h5`) | `Heading`, `Text`, lists in a `VStack` |
 | `Image` (`icon`, `avatar`, `*Feature`, `header`) | `<img>` sized per variant |
 | `Icon` | `Icon` with [`@wordpress/icons`](https://github.com/WordPress/gutenberg/tree/trunk/packages/icons) (see `packages/a2ui-wp/src/react/catalog/icons.ts` for the name map) |
-| `Video`, `AudioPlayer` | native `<video>` / `<audio>` |
+| `Video` (with `posterUrl`), `AudioPlayer` | native `<video>` / `<audio>` |
 | `Row`, `Column` | `HStack`, `VStack` (`justify` and `align` mapped to flexbox) |
 | `List` (static or template children) | scrollable `VStack` / `HStack` |
 | `Card` | `Card` + `CardBody` |
 | `Tabs` | `TabPanel` |
 | `Modal` | `Modal`, opened by a click on the `trigger` child |
 | `Divider` | `Divider` |
-| `Button` (`default`, `primary`, `borderless`) | `Button` (`secondary`, `primary`, `tertiary`); disabled while its `checks` fail |
-| `TextField` (`shortText`, `longText`, `number`, `obscured`) | `TextControl`, `TextareaControl`; `checks` and `validationRegexp` shown as help text once touched |
+| `Button` (`default`, `primary`, `borderless`) | `Button` (`secondary`, `primary`, `tertiary`); disabled while its `@checks` fail, with the failure as its description |
+| `TextField` (`shortText`, `longText`, `number`, `obscured`) | `TextControl`, `TextareaControl` with `placeholder`; `@checks` (and v0.9's `validationRegexp`) shown once touched |
 | `CheckBox` | `CheckboxControl` |
 | `ChoicePicker` (`mutuallyExclusive` / `multipleSelection` × `checkbox` / `chips`, `filterable`) | `RadioControl`, `ToggleGroupControl`, `CheckboxControl` list, toggle `Button`s, plus `SearchControl` for filtering |
-| `Slider` | `RangeControl` |
+| `Slider` (`steps` for discrete values) | `RangeControl` |
 | `DateTimeInput` | `DatePicker`, `TimePicker`, `DateTimePicker` inside a `Dropdown` |
 
-Theme parameters from `createSurface` are honoured where they map onto something in the design system: `primaryColor` is applied through `--wp-admin-theme-color` and the `--wp-components-color-accent` variables on the surface wrapper, so buttons, focus rings and toggles pick it up.
+Every component takes `weight`, which sets its flex grow inside a `Row` or `Column`, and `@accessibility`, which `@a2ui/react` applies as `aria-label`, `aria-description`, `aria-live` or `aria-hidden` on the component.
+
+A2UI v1.0 dropped the `theme` parameter from `createSurface`. For v0.9.x surfaces it is still honoured where it maps onto the design system: `primaryColor` is applied through `--wp-admin-theme-color` and the `--wp-components-color-accent` variables on the surface wrapper, so buttons, focus rings and toggles pick it up.
 
 ### Using the renderer elsewhere
 
@@ -68,13 +70,13 @@ const processor = new A2UIProcessor();
 // Feed it messages from whatever transport you use.
 processor.processMessages( messagesFromTheAgent );
 
-// Send user actions back to the agent.
-processor.onAction( ( message ) => transport.send( message ) );
+// Send actions, errors and function calls back to the agent.
+processor.onRendererMessage( ( message ) => transport.send( message ) );
 
 <A2UIRenderer processor={ processor } />;
 ```
 
-`processor.getClientCapabilities()` and `processor.getClientDataModel()` give you the metadata the transport bindings ask for. Catalog components are plain React components receiving `{ id, props }`; `createCatalog()` adds or replaces them, and custom client-side functions (built with `createFunctionImplementation()` from `@a2ui/web_core/v0_9`) go through `new A2UIProcessor( { functions } )`.
+`processor.getRendererCapabilities()` and `processor.getRendererDataModel()` give you the metadata the transport bindings ask for. Custom components are built with `createWordPressComponent()` (or `createComponentImplementation()` from `@a2ui/react`) and go through `new A2UIProcessor( { components } )`; `views` swaps the view of a basic catalog component, and `functions` adds renderer-side functions. See the [package README](./packages/a2ui-wp/README.md) for details.
 
 ## Architecture notes
 
@@ -95,13 +97,15 @@ The endpoint is stateless and limited to users who can `manage_options`, since e
 
 ## Status and known gaps
 
-- Targets A2UI **v0.9.1** (messages tagged `v0.9` are accepted too). The v1.0 candidate is not implemented.
-- `Text` renders plain text with preserved line breaks; the Markdown subset the reference renderers support is not rendered yet.
+- Targets A2UI **v1.0**. Messages tagged `v0.9` and `v0.9.1` are accepted too, against the v0.9 basic catalog.
+- `Text` renders a Markdown subset: headings, paragraphs, lists, emphasis, strikethrough and inline code. Links, images and raw HTML are not rendered.
+- The demo agent does not answer `callAgentFunction` messages, so a function the renderer doesn't know fails after `@a2ui/web_core`'s timeout.
+- `obscured` text fields are part of the data model sent with actions, like every other bound value.
 - `Modal` opens on a click anywhere inside its `trigger`, so a trigger `Button` also fires its own action, matching the reference Lit renderer.
 - `DateTimeInput` stores whatever the WordPress pickers emit (a local ISO-like string without a zone offset).
 - The icon map covers the basic catalog's names with the closest `@wordpress/icons` equivalent; a few (`volume*`, `print`, `stop`) are approximations.
-- Messages are validated by `@a2ui/web_core` against the basic catalog's schemas. Unknown component types render a warning `Notice`, missing references render nothing.
-- The bundle is about 85 KB gzipped, most of it `zod`, which `@a2ui/web_core` depends on.
+- Messages are validated by `@a2ui/web_core` against the basic catalog's schemas. Invalid messages and unknown component types are reported to the agent as `error` messages; missing references render nothing.
+- The admin bundle is about 130 KB gzipped, most of it `zod` and `@a2ui/web_core`. Moving the React layer onto `@a2ui/react` added about 9 KB.
 
 ## What's next
 
@@ -113,4 +117,4 @@ The endpoint is stateless and limited to users who can `manage_options`, since e
 
 GPL-2.0-or-later, like WordPress. See [`LICENSE`](./LICENSE).
 
-The built JavaScript bundles [`@a2ui/web_core`](https://github.com/a2ui-project/a2ui), which is Apache-2.0 licensed. Apache-2.0 is compatible with version 3 of the GPL, so the built plugin is distributed under GPL-3.0-or-later terms, which GPL-2.0-or-later permits.
+The built JavaScript bundles [`@a2ui/web_core` and `@a2ui/react`](https://github.com/a2ui-project/a2ui), which are Apache-2.0 licensed. Apache-2.0 is compatible with version 3 of the GPL, so the built plugin is distributed under GPL-3.0-or-later terms, which GPL-2.0-or-later permits.

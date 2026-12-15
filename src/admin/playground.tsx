@@ -31,7 +31,7 @@ import {
 import {
 	A2UIProcessor,
 	A2UIRenderer,
-	type ClientMessage,
+	type RendererMessage,
 } from '@swissspidy/a2ui-wp';
 import { agentSettings, askAgent, describeAgentError } from './agent';
 import { examples } from './examples';
@@ -105,7 +105,7 @@ export function Playground() {
 	// Sends an action back to the agent that built the surface, and applies
 	// the messages it answers with.
 	const continueConversation = useCallback(
-		( action: ClientMessage, dataModel: unknown ) => {
+		( action: RendererMessage, dataModel: unknown ) => {
 			const current = conversation.current;
 			if ( ! current ) {
 				return;
@@ -145,30 +145,36 @@ export function Playground() {
 		[ append, applyMessages, processor ]
 	);
 
-	const onClientMessage = useCallback(
-		( message: ClientMessage ) => {
+	const onRendererMessage = useCallback(
+		( message: RendererMessage ) => {
 			append(
-				'action' in message ? 'action' : 'error',
+				'error' in message ? 'error' : 'action',
 				JSON.stringify( message, null, 2 )
 			);
-			const dataModel = processor.getClientDataModel();
-			if ( 'action' in message && dataModel ) {
+			if ( ! ( 'action' in message ) ) {
+				return;
+			}
+			let dataModel;
+			try {
+				dataModel = processor.getRendererDataModel( message.version );
+			} catch {
+				dataModel = undefined;
+			}
+			if ( dataModel ) {
 				append(
 					'info',
 					`sendDataModel snapshot:\n${ JSON.stringify( dataModel, null, 2 ) }`
 				);
 			}
-			if ( 'action' in message ) {
-				continueConversation( message, dataModel );
-			}
+			continueConversation( message, dataModel );
 		},
 		[ append, continueConversation, processor ]
 	);
 
-	// Wire the client → server channel for the current processor instance.
+	// Wire the renderer → agent channel for the current processor instance.
 	useEffect(
-		() => processor.onClientMessage( onClientMessage ),
-		[ processor, onClientMessage ]
+		() => processor.onRendererMessage( onRendererMessage ),
+		[ processor, onRendererMessage ]
 	);
 
 	const reset = () => {
@@ -320,7 +326,7 @@ export function Playground() {
 								<VStack spacing={ 3 }>
 									<Text>
 										{ __(
-											'Pick an example, or paste an A2UI v0.9 stream (one JSON message per line), and render it with the WordPress component library. The messages the UI sends back to the agent show up in the log.',
+											'Pick an example, or paste an A2UI v1.0 stream (one JSON message per line; v0.9 streams work too), and render it with the WordPress component library. The messages the UI sends back to the agent show up in the log.',
 											'a2ui-wp'
 										) }
 									</Text>

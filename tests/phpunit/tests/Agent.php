@@ -139,7 +139,7 @@ class Test_Agent extends WP_UnitTestCase {
 		wp_set_current_user( self::$admin_id );
 		$messages = [
 			[
-				'version'       => 'v0.9.1',
+				'version'       => '1.0',
 				'deleteSurface' => [ 'surfaceId' => 'main' ],
 			],
 		];
@@ -198,18 +198,18 @@ class Test_Agent extends WP_UnitTestCase {
 	 * @covers \A2UIWP\parse_messages
 	 */
 	public function test_parse_messages_accepts_fenced_json(): void {
-		$messages = parse_messages( "```json\n{\"messages\": [{\"version\": \"v0.9.1\"}]}\n```" );
+		$messages = parse_messages( "```json\n{\"messages\": [{\"version\": \"1.0\"}]}\n```" );
 
-		$this->assertSame( [ [ 'version' => 'v0.9.1' ] ], $messages );
+		$this->assertSame( [ [ 'version' => '1.0' ] ], $messages );
 	}
 
 	/**
 	 * @covers \A2UIWP\parse_messages
 	 */
 	public function test_parse_messages_accepts_a_bare_list(): void {
-		$messages = parse_messages( '[{"version": "v0.9.1"}]' );
+		$messages = parse_messages( '[{"version": "1.0"}]' );
 
-		$this->assertSame( [ [ 'version' => 'v0.9.1' ] ], $messages );
+		$this->assertSame( [ [ 'version' => '1.0' ] ], $messages );
 	}
 
 	/**
@@ -243,7 +243,7 @@ class Test_Agent extends WP_UnitTestCase {
 		$prompt = build_prompt(
 			[
 				'prompt'    => 'A form',
-				'messages'  => [ [ 'version' => 'v0.9.1' ] ],
+				'messages'  => [ [ 'version' => '1.0' ] ],
 				'action'    => [ 'action' => [ 'name' => 'save' ] ],
 				'dataModel' => [ 'surfaces' => [ 'main' => [ 'title' => 'Hi' ] ] ],
 			]

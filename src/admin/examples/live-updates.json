@@ -3,39 +3,35 @@
 	"description": "Step through this one with “Next message”: components arrive before the root, the data model is patched at paths, and a component is redefined at the end. “Render all” jumps straight to the finished state.",
 	"messages": [
 		{
-			"version": "v0.9.1",
+			"version": "1.0",
 			"createSurface": {
 				"surfaceId": "deploy",
-				"catalogId": "https://a2ui.org/specification/v0_9_1/catalogs/basic/catalog.json",
-				"theme": {
-					"primaryColor": "#008a20"
-				}
+				"catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
 			}
 		},
 		{
-			"version": "v0.9.1",
+			"version": "1.0",
 			"updateComponents": {
 				"surfaceId": "deploy",
 				"components": [
 					{
 						"id": "status",
 						"component": "Text",
-						"variant": "h3",
 						"text": {
-							"call": "formatString",
+							"@call": "formatString",
 							"args": {
-								"value": "Deploying ${/site} — ${/progress}%"
-							},
-							"returnType": "string"
+								"value": "### Deploying ${/site} — ${/progress}%"
+							}
 						}
 					}
 				]
 			}
 		},
 		{
-			"version": "v0.9.1",
+			"version": "1.0",
 			"updateDataModel": {
 				"surfaceId": "deploy",
+				"path": "/",
 				"value": {
 					"site": "example.com",
 					"progress": 0,
@@ -44,7 +40,7 @@
 			}
 		},
 		{
-			"version": "v0.9.1",
+			"version": "1.0",
 			"updateComponents": {
 				"surfaceId": "deploy",
 				"components": [
@@ -62,9 +58,7 @@
 						"id": "step",
 						"component": "Text",
 						"variant": "caption",
-						"text": {
-							"path": "/step"
-						}
+						"text": { "@path": "/step" }
 					},
 					{
 						"id": "progress",
@@ -72,15 +66,13 @@
 						"label": "Progress",
 						"min": 0,
 						"max": 100,
-						"value": {
-							"path": "/progress"
-						}
+						"value": { "@path": "/progress" }
 					}
 				]
 			}
 		},
 		{
-			"version": "v0.9.1",
+			"version": "1.0",
 			"updateDataModel": {
 				"surfaceId": "deploy",
 				"path": "/progress",
@@ -88,7 +80,7 @@
 			}
 		},
 		{
-			"version": "v0.9.1",
+			"version": "1.0",
 			"updateDataModel": {
 				"surfaceId": "deploy",
 				"path": "/step",
@@ -96,7 +88,7 @@
 			}
 		},
 		{
-			"version": "v0.9.1",
+			"version": "1.0",
 			"updateDataModel": {
 				"surfaceId": "deploy",
 				"path": "/progress",
@@ -104,7 +96,7 @@
 			}
 		},
 		{
-			"version": "v0.9.1",
+			"version": "1.0",
 			"updateDataModel": {
 				"surfaceId": "deploy",
 				"path": "/step",
@@ -112,7 +104,7 @@
 			}
 		},
 		{
-			"version": "v0.9.1",
+			"version": "1.0",
 			"updateDataModel": {
 				"surfaceId": "deploy",
 				"path": "/progress",
@@ -120,49 +112,45 @@
 			}
 		},
 		{
-			"version": "v0.9.1",
+			"version": "1.0",
 			"updateComponents": {
 				"surfaceId": "deploy",
 				"components": [
 					{
 						"id": "layout",
 						"component": "Column",
-						"children": [ "status", "done-row" ]
+						"children": [ "status", "doneRow" ]
 					},
 					{
-						"id": "done-row",
+						"id": "doneRow",
 						"component": "Row",
 						"align": "center",
-						"children": [ "done-icon", "done-text", "view-button" ]
+						"children": [ "doneIcon", "doneText", "viewButton" ]
 					},
 					{
-						"id": "done-icon",
+						"id": "doneIcon",
 						"component": "Icon",
 						"name": "check"
 					},
 					{
-						"id": "done-text",
+						"id": "doneText",
 						"component": "Text",
 						"text": "Deployed successfully."
 					},
 					{
-						"id": "view-label",
+						"id": "viewLabel",
 						"component": "Text",
 						"text": "View site"
 					},
 					{
-						"id": "view-button",
+						"id": "viewButton",
 						"component": "Button",
 						"variant": "primary",
-						"child": "view-label",
+						"child": "viewLabel",
 						"action": {
 							"event": {
 								"name": "view_site",
-								"context": {
-									"site": {
-										"path": "/site"
-									}
-								}
+								"context": { "site": { "@path": "/site" } }
 							}
 						}
 					}

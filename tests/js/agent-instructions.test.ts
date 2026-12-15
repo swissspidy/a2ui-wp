@@ -17,6 +17,11 @@ describe( 'agent instructions', () => {
 		const processor = new A2UIProcessor();
 		processor.processMessages( messages );
 
+		expect(
+			messages.every(
+				( message: { version: string } ) => message.version === '1.0'
+			)
+		).toBe( true );
 		const surface = processor.getSurface( 'main' );
 		expect( surface?.componentsModel.has( surface.rootId ) ).toBe( true );
 		expect( surface?.dataModel.get( '/form/email' ) ).toBe( '' );

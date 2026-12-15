@@ -1,171 +1,219 @@
 /**
  * A thin wrapper around the reference A2UI implementation
- * (`@a2ui/web_core`). The protocol itself (message processing, surfaces,
- * the data model, data binding, expressions and the basic catalog
- * functions) is upstream's; this class only adds what the React layer and
- * the playground need on top:
+ * (`@a2ui/web_core`). The protocol itself (message processing, version
+ * routing, surfaces, the data model, data binding, expressions, renderer and
+ * agent function calls, and the basic catalog functions) is upstream's, and
+ * `@a2ui/react` renders it; this class only adds what the playground and
+ * other hosts need on top:
  *
- * - a change counter for React's `useSyncExternalStore`,
- * - outgoing `action` and `error` messages wrapped in their envelope,
+ * - the basic catalog implemented with `@wordpress/components`, for A2UI
+ *   v1.0 and for v0.9 / v0.9.1 surfaces,
+ * - listeners for the surface list and for the messages the renderer sends
+ *   to the agent,
  * - JSON Lines input that keeps going past bad lines.
  */
 
+import type { ReactComponentImplementation } from '@a2ui/react';
 import {
 	Catalog,
-	ComponentContext,
-	DataContext,
 	MessageProcessor,
-	type A2uiClientAction,
-	type A2uiClientMessage,
-	type A2uiVersionCapabilities,
-	type Action,
-	type ComponentApi,
+	isCatalogVersionCompatible,
+	type CallAgentFunctionMessage,
 	type FunctionImplementation,
+	type OutboundActionMessage,
+	type ProtocolVersion,
+	type RendererCapabilities,
+	type RendererErrorMessage,
+	type RendererFunctionResponseMessage,
 	type SurfaceModel,
-} from '@a2ui/web_core/v0_9';
+} from '@a2ui/web_core/v1_0';
+import { implementComponents, type View } from '../react/catalog/index.js';
 import {
-	BASIC_COMPONENTS,
-	createBasicCatalogFunctions,
+	BASIC_COMPONENTS as V10_BASIC_COMPONENTS,
+	createBasicCatalogFunctions as createV10BasicCatalogFunctions,
+} from '@a2ui/web_core/catalogs/basic/v1';
+import {
+	BASIC_COMPONENTS as V09_BASIC_COMPONENTS,
+	createBasicCatalogFunctions as createV09BasicCatalogFunctions,
 } from '@a2ui/web_core/v0_9/basic_catalog';
 
-export const BASIC_CATALOG_IDS = [
+/** The id of the A2UI v1.0 basic catalog. */
+export const BASIC_CATALOG_ID =
+	'https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json';
+
+/** The ids the v0.9 and v0.9.1 basic catalog was published under. */
+export const LEGACY_BASIC_CATALOG_IDS = [
 	'https://a2ui.org/specification/v0_9/catalogs/basic/catalog.json',
 	'https://a2ui.org/specification/v0_9_1/catalogs/basic/catalog.json',
 ];
 
-export const DEFAULT_PROTOCOL_VERSION = 'v0.9.1';
+/** Every id the basic catalog is accepted under, newest first. */
+export const BASIC_CATALOG_IDS = [
+	BASIC_CATALOG_ID,
+	...LEGACY_BASIC_CATALOG_IDS,
+];
 
-export type Surface = SurfaceModel< ComponentApi >;
-export type ActionMessage = { version: string; action: A2uiClientAction };
-export type ClientMessage = A2uiClientMessage;
+/** The protocol version this renderer speaks by default. */
+export const DEFAULT_PROTOCOL_VERSION = '1.0';
 
-export interface ProcessorOptions {
+/** Protocol versions the default catalogs accept. */
+export const SUPPORTED_PROTOCOL_VERSIONS: ProtocolVersion[] = [
+	'1.0',
+	'v0.9.1',
+	'v0.9',
+];
+
+export type Surface = SurfaceModel< ReactComponentImplementation >;
+
+/** An `action` envelope, for a v1.0 surface or a v0.9.x one. */
+export type ActionMessage = OutboundActionMessage;
+
+/**
+ * A message the renderer sends to the agent: an `action`, an `error`, a
+ * `callAgentFunction` request or a `rendererFunctionResponse`.
+ */
+export type RendererMessage =
+	| ActionMessage
+	| RendererErrorMessage
+	| CallAgentFunctionMessage
+	| RendererFunctionResponseMessage;
+
+/** @deprecated Use `RendererMessage`, the A2UI v1.0 name. */
+export type ClientMessage = RendererMessage;
+
+export interface CatalogOptions {
 	/** Locale for the formatting functions. Defaults to the runtime's. */
 	locale?: string;
-	/** Extra client-side functions, or replacements for basic ones by name. */
+	/** Extra renderer functions, or replacements for basic ones by name. */
 	functions?: FunctionImplementation[];
-	/** Catalogs this client accepts. Defaults to the basic catalog. */
-	catalogs?: Catalog< ComponentApi >[];
+	/**
+	 * Extra A2UI v1.0 components, or replacements for basic ones by name,
+	 * built with `createWordPressComponent()` or `@a2ui/react`'s
+	 * `createComponentImplementation()`.
+	 */
+	components?: ReactComponentImplementation[];
+	/** Views to render basic catalog components with, by component name. */
+	views?: Record< string, View >;
+}
+
+export interface ProcessorOptions extends CatalogOptions {
+	/** Catalogs this renderer accepts. Defaults to the basic catalog. */
+	catalogs?: Catalog< ReactComponentImplementation >[];
 }
 
 export type ActionListener = ( message: ActionMessage ) => void;
-export type ClientMessageListener = ( message: ClientMessage ) => void;
-export type ChangeListener = () => void;
+export type RendererMessageListener = ( message: RendererMessage ) => void;
+/** @deprecated Use `RendererMessageListener`. */
+export type ClientMessageListener = RendererMessageListener;
+export type SurfacesListener = () => void;
+
+function byName< T extends { name: string } >(
+	basic: T[],
+	extra: T[] = []
+): T[] {
+	return [
+		...new Map(
+			[ ...basic, ...extra ].map( ( entry ) => [ entry.name, entry ] )
+		).values(),
+	];
+}
 
 /**
- * Builds the basic catalog under every id it is published as.
- * @param options Locale and extra functions.
+ * Builds the basic catalog, rendered with `@wordpress/components`, under
+ * every id it is published as: the v1.0 catalog first, then the v0.9 and
+ * v0.9.1 ones for older agents.
+ * @param options Locale, and extra functions, components and views.
  */
-export function createBasicCatalogs(
-	options: Pick< ProcessorOptions, 'locale' | 'functions' > = {}
-): Catalog< ComponentApi >[] {
-	const functions = new Map(
-		[
-			...createBasicCatalogFunctions( { locale: options.locale } ),
-			...( options.functions ?? [] ),
-		].map( ( fn ) => [ fn.name, fn ] )
+export function createWordPressCatalogs(
+	options: CatalogOptions = {}
+): Catalog< ReactComponentImplementation >[] {
+	const v10 = new Catalog(
+		BASIC_CATALOG_ID,
+		'1.0',
+		byName(
+			implementComponents( V10_BASIC_COMPONENTS, options.views ),
+			options.components
+		),
+		byName(
+			createV10BasicCatalogFunctions( { locale: options.locale } ),
+			options.functions
+		)
 	);
-	return BASIC_CATALOG_IDS.map(
-		( id ) =>
-			new Catalog( id, 'v0.9', BASIC_COMPONENTS, [
-				...functions.values(),
-			] )
+	const v09Components = implementComponents(
+		V09_BASIC_COMPONENTS,
+		options.views
 	);
+	const v09Functions = byName(
+		createV09BasicCatalogFunctions( { locale: options.locale } ),
+		options.functions
+	);
+	return [
+		v10,
+		...LEGACY_BASIC_CATALOG_IDS.map(
+			( id ) => new Catalog( id, 'v0.9', v09Components, v09Functions )
+		),
+	];
 }
 
 export class A2UIProcessor {
-	readonly inner: MessageProcessor< ComponentApi >;
+	readonly inner: MessageProcessor< ReactComponentImplementation >;
 
-	private version = 0;
-	private readonly changeListeners = new Set< ChangeListener >();
 	private readonly actionListeners = new Set< ActionListener >();
-	private readonly clientMessageListeners =
-		new Set< ClientMessageListener >();
-	private readonly surfaceUnsubscribers = new Map<
+	private readonly rendererMessageListeners =
+		new Set< RendererMessageListener >();
+	private readonly surfaceErrorSubscriptions = new Map<
 		string,
-		Array< () => void >
+		() => void
 	>();
 
 	constructor( options: ProcessorOptions = {} ) {
 		this.inner = new MessageProcessor(
-			options.catalogs ?? createBasicCatalogs( options ),
-			( action ) => this.emitAction( action as A2uiClientAction )
+			options.catalogs ?? createWordPressCatalogs( options ),
+			undefined,
+			{
+				version: DEFAULT_PROTOCOL_VERSION,
+				// Actions, processing errors, `callAgentFunction` requests and
+				// `rendererFunctionResponse` replies, each in its envelope.
+				outboundListener: ( message ) =>
+					this.emitRendererMessage( message ),
+				unifiedOutbound: true,
+			}
 		);
 		this.inner.onSurfaceCreated( ( surface ) => {
-			this.watchSurface( surface );
-			this.notify();
-		} );
-		this.inner.onSurfaceDeleted( ( surfaceId ) => {
-			this.surfaceUnsubscribers
-				.get( surfaceId )
-				?.forEach( ( unsubscribe ) => unsubscribe() );
-			this.surfaceUnsubscribers.delete( surfaceId );
-			this.notify();
-		} );
-	}
-
-	// -- Change notification --------------------------------------------------
-
-	subscribe( listener: ChangeListener ): () => void {
-		this.changeListeners.add( listener );
-		return () => {
-			this.changeListeners.delete( listener );
-		};
-	}
-
-	getVersion(): number {
-		return this.version;
-	}
-
-	private notify() {
-		this.version++;
-		for ( const listener of this.changeListeners ) {
-			listener();
-		}
-	}
-
-	private watchSurface( surface: Surface ) {
-		const notify = () => this.notify();
-		const components = surface.componentsModel;
-		const componentSubscriptions = new Map< string, () => void >();
-		const watchComponent = ( id: string ) => {
-			const model = components.get( id );
-			if ( model ) {
-				const subscription = model.onUpdated.subscribe( notify );
-				componentSubscriptions.set( id, () =>
-					subscription.unsubscribe()
-				);
-			}
-		};
-		for ( const id of components.keys ) {
-			watchComponent( id );
-		}
-		const subscriptions = [
-			surface.dataModel.subscribe( '/', notify ),
-			components.onCreated.subscribe( ( model ) => {
-				watchComponent( model.id );
-				notify();
-			} ),
-			components.onDeleted.subscribe( ( id ) => {
-				componentSubscriptions.get( id )?.();
-				componentSubscriptions.delete( id );
-				notify();
-			} ),
-			surface.onError.subscribe( ( error ) =>
-				this.emitClientMessage( {
-					version: DEFAULT_PROTOCOL_VERSION,
+			// Errors while rendering, such as a failing expression. Errors in
+			// incoming messages reach the outbound listener directly.
+			const subscription = surface.onError.subscribe( ( error ) =>
+				this.emitRendererMessage( {
+					version:
+						surface.protocolVersion ?? DEFAULT_PROTOCOL_VERSION,
 					error: {
 						code: error.code,
 						message: error.message,
 						surfaceId: error.surfaceId ?? surface.id,
 					},
-				} as ClientMessage )
-			),
-		];
-		this.surfaceUnsubscribers.set( surface.id, [
-			...subscriptions.map( ( s ) => () => s.unsubscribe() ),
-			() => componentSubscriptions.forEach( ( off ) => off() ),
-		] );
+				} as RendererMessage )
+			);
+			this.surfaceErrorSubscriptions.set( surface.id, () =>
+				subscription.unsubscribe()
+			);
+		} );
+		this.inner.onSurfaceDeleted( ( surfaceId ) => {
+			this.surfaceErrorSubscriptions.get( surfaceId )?.();
+			this.surfaceErrorSubscriptions.delete( surfaceId );
+		} );
+	}
+
+	/**
+	 * Listen for surfaces being created or deleted.
+	 * @param listener Callback.
+	 */
+	onSurfacesChanged( listener: SurfacesListener ): () => void {
+		const created = this.inner.onSurfaceCreated( () => listener() );
+		const deleted = this.inner.onSurfaceDeleted( () => listener() );
+		return () => {
+			created.unsubscribe();
+			deleted.unsubscribe();
+		};
 	}
 
 	// -- Outbound messages ----------------------------------------------------
@@ -182,29 +230,32 @@ export class A2UIProcessor {
 	}
 
 	/**
-	 * Listen for every client → server message (`action` and `error`).
+	 * Listen for every renderer → agent message: `action`, `error`,
+	 * `callAgentFunction` and `rendererFunctionResponse`.
 	 * @param listener Callback.
 	 */
-	onClientMessage( listener: ClientMessageListener ): () => void {
-		this.clientMessageListeners.add( listener );
+	onRendererMessage( listener: RendererMessageListener ): () => void {
+		this.rendererMessageListeners.add( listener );
 		return () => {
-			this.clientMessageListeners.delete( listener );
+			this.rendererMessageListeners.delete( listener );
 		};
 	}
 
-	private emitAction( action: A2uiClientAction ) {
-		const message: ActionMessage = {
-			version: DEFAULT_PROTOCOL_VERSION,
-			action,
-		};
-		for ( const listener of this.actionListeners ) {
-			listener( message );
+	/**
+	 * @deprecated Use `onRendererMessage`, the A2UI v1.0 name.
+	 * @param      listener Callback.
+	 */
+	onClientMessage( listener: RendererMessageListener ): () => void {
+		return this.onRendererMessage( listener );
+	}
+
+	private emitRendererMessage( message: RendererMessage ) {
+		if ( 'action' in message ) {
+			for ( const listener of this.actionListeners ) {
+				listener( message );
+			}
 		}
-		this.emitClientMessage( message as ClientMessage );
-	}
-
-	private emitClientMessage( message: ClientMessage ) {
-		for ( const listener of this.clientMessageListeners ) {
+		for ( const listener of this.rendererMessageListeners ) {
 			listener( message );
 		}
 	}
@@ -213,7 +264,7 @@ export class A2UIProcessor {
 
 	/**
 	 * Processes one message. Throws on invalid input.
-	 * @param message A parsed server message.
+	 * @param message A parsed agent → renderer message.
 	 */
 	processMessage( message: unknown ): void {
 		this.processMessages( [ message ] );
@@ -264,75 +315,59 @@ export class A2UIProcessor {
 		return this.inner.getSurface( surfaceId );
 	}
 
-	/**
-	 * The data context a component inside `surface` resolves values in.
-	 * @param surface   Surface the component belongs to.
-	 * @param scopePath Absolute pointer that relative bindings resolve against.
-	 */
-	createScope( surface: Surface, scopePath?: string ): DataContext {
-		return new DataContext( surface, scopePath ?? '/' );
-	}
-
-	/**
-	 * Writes user input into a surface's data model (two-way binding).
-	 * @param surfaceId Surface id.
-	 * @param path      JSON Pointer.
-	 * @param value     New value, or `undefined` to remove the key.
-	 */
-	setValue( surfaceId: string, path: string, value: unknown ): void {
-		this.requireSurface( surfaceId ).dataModel.set( path, value );
-	}
-
-	/**
-	 * Runs a component's `action`: a server event becomes an `action`
-	 * message; a `functionCall` runs locally.
-	 * @param surfaceId         Surface id.
-	 * @param sourceComponentId Id of the component that triggered the action.
-	 * @param action            The component's `action`.
-	 * @param scopePath         Absolute pointer that relative bindings resolve against.
-	 */
-	dispatchAction(
-		surfaceId: string,
-		sourceComponentId: string,
-		action: Action,
-		scopePath?: string
-	): void {
-		const surface = this.requireSurface( surfaceId );
-		const context = new ComponentContext(
-			surface,
-			sourceComponentId,
-			scopePath ?? '/'
-		);
-		// Resolving a function call runs it; an event resolves to its payload.
-		const resolved = context.dataContext.resolveAction( action );
-		if ( 'event' in action ) {
-			void context.dispatchAction( resolved as Action );
-		}
-	}
-
-	private requireSurface( surfaceId: string ): Surface {
-		const surface = this.getSurface( surfaceId );
-		if ( ! surface ) {
-			throw new Error( `Surface '${ surfaceId }' does not exist.` );
-		}
-		return surface;
-	}
-
 	// -- Capabilities & data model exchange -----------------------------------
 
+	/**
+	 * The renderer capabilities the transport bindings send to the agent:
+	 * for each protocol version, the catalogs that speak it.
+	 * @param versions Protocol versions to describe. Defaults to all supported.
+	 */
+	getRendererCapabilities(
+		versions: ProtocolVersion[] = SUPPORTED_PROTOCOL_VERSIONS
+	): RendererCapabilities {
+		const capabilities = this.inner.getRendererCapabilities( {
+			versions,
+		} ) as Record< string, { supportedCatalogIds?: string[] } >;
+		const catalogs = this.inner.catalogs;
+		for ( const [ version, entry ] of Object.entries( capabilities ) ) {
+			if ( Array.isArray( entry.supportedCatalogIds ) ) {
+				entry.supportedCatalogIds = catalogs
+					.filter( ( catalog ) =>
+						isCatalogVersionCompatible(
+							catalog.protocolVersion,
+							version
+						)
+					)
+					.map( ( catalog ) => catalog.id );
+			}
+		}
+		return capabilities as RendererCapabilities;
+	}
+
+	/**
+	 * @deprecated Use `getRendererCapabilities`, the A2UI v1.0 name.
+	 * @param      version Protocol version to describe.
+	 */
 	getClientCapabilities(
-		version = DEFAULT_PROTOCOL_VERSION
-	): Record< string, A2uiVersionCapabilities > {
-		return this.inner.getClientCapabilities( {
-			versions: [ version ],
-		} ) as Record< string, A2uiVersionCapabilities >;
+		version: ProtocolVersion = DEFAULT_PROTOCOL_VERSION
+	): RendererCapabilities {
+		return this.getRendererCapabilities( [ version ] );
 	}
 
 	/**
 	 * Data models of every surface created with `sendDataModel: true`.
-	 * @param version Protocol version to tag the message with.
+	 * @param version Protocol version of the surfaces to report. Defaults to
+	 *                the version of the surfaces that send their data model.
 	 */
-	getClientDataModel( version = DEFAULT_PROTOCOL_VERSION ) {
-		return this.inner.getClientDataModel( version );
+	getRendererDataModel( version?: ProtocolVersion ) {
+		return this.inner.getRendererDataModel( version );
+	}
+
+	/**
+	 * @deprecated Use `getRendererDataModel`, the A2UI v1.0 name.
+	 * @param      version Protocol version of the surfaces to report.
+	 */
+	getClientDataModel( version?: ProtocolVersion ) {
+		return this.getRendererDataModel( version );
 	}
 }

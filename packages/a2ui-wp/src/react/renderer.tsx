@@ -1,33 +1,28 @@
-import { useEffect, useMemo, useSyncExternalStore } from '@wordpress/element';
+import { useEffect, useMemo, useState } from '@wordpress/element';
 import type { CSSProperties, ReactNode } from 'react';
 import { __experimentalVStack as VStack } from '@wordpress/components';
-import type { A2UIProcessor, ActionListener } from '../core/processor.js';
-import { wordPressCatalog } from './catalog/index.js';
-import {
-	CatalogContext,
-	ProcessorContext,
-	SurfaceContext,
-	type ComponentCatalog,
-} from './context.js';
-import { A2UINode } from './node.js';
-
-function useProcessorVersion( processor: A2UIProcessor ) {
-	return useSyncExternalStore(
-		( listener ) => processor.subscribe( listener ),
-		() => processor.getVersion(),
-		() => processor.getVersion()
-	);
-}
+import { A2uiSurface } from '@a2ui/react';
+import type {
+	A2UIProcessor,
+	ActionListener,
+	Surface,
+} from '../core/processor.js';
 
 /**
  * Maps A2UI theme parameters onto the WordPress admin theme variables.
- * @param theme Theme parameters from `createSurface`.
+ *
+ * A2UI v0.9.x surfaces carry a `theme` with a `primaryColor`; v1.0 dropped
+ * `theme` from `createSurface`.
+ *
+ * @param theme Theme parameters of the surface.
  */
 function themeStyle(
-	theme: Record< string, unknown >
+	theme: Record< string, unknown > | undefined
 ): CSSProperties | undefined {
 	const primary =
-		typeof theme.primaryColor === 'string' ? theme.primaryColor : undefined;
+		typeof theme?.primaryColor === 'string'
+			? theme.primaryColor
+			: undefined;
 	if ( ! primary ) {
 		return undefined;
 	}
@@ -53,11 +48,52 @@ function hexToRgb( hex: string ): string | undefined {
 	return `${ channel( 0 ) }, ${ channel( 2 ) }, ${ channel( 4 ) }`;
 }
 
+/**
+ * The surfaces of a processor, kept up to date as they are created and
+ * deleted.
+ * @param processor The processor.
+ */
+export function useSurfaces( processor: A2UIProcessor ): Surface[] {
+	const read = () => Array.from( processor.surfaces.values() );
+	const [ surfaces, setSurfaces ] = useState( read );
+	useEffect( () => {
+		const sync = () =>
+			setSurfaces( Array.from( processor.surfaces.values() ) );
+		sync();
+		return processor.onSurfacesChanged( sync );
+	}, [ processor ] );
+	return surfaces;
+}
+
+/**
+ * Whether a surface has its root component yet. The stream may define the
+ * root after the surface, or after the components it contains.
+ * @param surface The surface.
+ */
+function useHasRoot( surface: Surface | undefined ): boolean {
+	const has = () => Boolean( surface?.componentsModel.has( surface.rootId ) );
+	const [ hasRoot, setHasRoot ] = useState( has );
+	useEffect( () => {
+		if ( ! surface ) {
+			setHasRoot( false );
+			return undefined;
+		}
+		const sync = () =>
+			setHasRoot( surface.componentsModel.has( surface.rootId ) );
+		sync();
+		const created = surface.componentsModel.onCreated.subscribe( sync );
+		const deleted = surface.componentsModel.onDeleted.subscribe( sync );
+		return () => {
+			created.unsubscribe();
+			deleted.unsubscribe();
+		};
+	}, [ surface ] );
+	return hasRoot;
+}
+
 export interface A2UISurfaceProps {
 	processor: A2UIProcessor;
 	surfaceId: string;
-	/** Component catalog. Defaults to the WordPress components catalog. */
-	catalog?: ComponentCatalog;
 	/** Rendered while the surface has no `root` component yet. */
 	placeholder?: ReactNode;
 	className?: string;
@@ -69,46 +105,38 @@ export interface A2UISurfaceProps {
  * @param props Component props.
  */
 export function A2UISurface( props: A2UISurfaceProps ) {
-	const {
-		processor,
-		surfaceId,
-		catalog = wordPressCatalog,
-		placeholder = null,
-		className,
-	} = props;
-	useProcessorVersion( processor );
-	const surface = processor.getSurface( surfaceId );
+	const { processor, surfaceId, placeholder = null, className } = props;
+	const surfaces = useSurfaces( processor );
+	const surface = surfaces.find( ( item ) => item.id === surfaceId );
+	const hasRoot = useHasRoot( surface );
 	const style = useMemo(
-		() => ( surface ? themeStyle( surface.theme ?? {} ) : undefined ),
+		() =>
+			themeStyle(
+				surface?.theme as Record< string, unknown > | undefined
+			),
 		[ surface ]
 	);
 
-	if ( ! surface || ! surface.componentsModel.has( surface.rootId ) ) {
+	if ( ! surface || ! hasRoot ) {
 		return <>{ placeholder }</>;
 	}
 
 	return (
-		<ProcessorContext.Provider value={ processor }>
-			<SurfaceContext.Provider value={ surface }>
-				<CatalogContext.Provider value={ catalog }>
-					<div
-						className={ [ 'a2ui-wp-surface', className ]
-							.filter( Boolean )
-							.join( ' ' ) }
-						data-surface-id={ surfaceId }
-						style={ style }
-					>
-						<A2UINode id={ surface.rootId } />
-					</div>
-				</CatalogContext.Provider>
-			</SurfaceContext.Provider>
-		</ProcessorContext.Provider>
+		<div
+			className={ [ 'a2ui-wp-surface', className ]
+				.filter( Boolean )
+				.join( ' ' ) }
+			data-surface-id={ surfaceId }
+			data-protocol-version={ surface.protocolVersion }
+			style={ style }
+		>
+			<A2uiSurface surface={ surface } />
+		</div>
 	);
 }
 
 export interface A2UIRendererProps {
 	processor: A2UIProcessor;
-	catalog?: ComponentCatalog;
 	/** Called with every `action` message the user triggers. */
 	onAction?: ActionListener;
 	/** Rendered when there are no surfaces. */
@@ -121,8 +149,8 @@ export interface A2UIRendererProps {
  * @param props Component props.
  */
 export function A2UIRenderer( props: A2UIRendererProps ) {
-	const { processor, catalog, onAction, emptyState = null } = props;
-	useProcessorVersion( processor );
+	const { processor, onAction, emptyState = null } = props;
+	const surfaces = useSurfaces( processor );
 
 	useEffect( () => {
 		if ( ! onAction ) {
@@ -131,19 +159,17 @@ export function A2UIRenderer( props: A2UIRendererProps ) {
 		return processor.onAction( onAction );
 	}, [ processor, onAction ] );
 
-	const surfaceIds = Array.from( processor.surfaces.keys() );
-	if ( surfaceIds.length === 0 ) {
+	if ( surfaces.length === 0 ) {
 		return <>{ emptyState }</>;
 	}
 
 	return (
 		<VStack spacing={ 4 } className="a2ui-wp-surfaces">
-			{ surfaceIds.map( ( surfaceId ) => (
+			{ surfaces.map( ( surface ) => (
 				<A2UISurface
-					key={ surfaceId }
+					key={ surface.id }
 					processor={ processor }
-					surfaceId={ surfaceId }
-					catalog={ catalog }
+					surfaceId={ surface.id }
 				/>
 			) ) }
 		</VStack>

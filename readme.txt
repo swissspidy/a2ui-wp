@@ -25,7 +25,7 @@ This is a proof of concept. The agent is a demo: it has no tools and no access t
 
 = Which A2UI version is supported? =
 
-The basic catalog of A2UI v0.9.1. Messages tagged v0.9 are accepted too.
+A2UI v1.0 and its basic catalog. Messages tagged v0.9 and v0.9.1 are accepted too.
 
 = Does this talk to an agent? =
 
