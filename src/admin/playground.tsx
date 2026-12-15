@@ -45,6 +45,8 @@ interface LogEntry {
 interface Conversation {
 	prompt: string;
 	messages: unknown[];
+	/** The processor rendering this conversation's surfaces. */
+	processor: A2UIProcessor;
 }
 
 const toJsonl = ( messages: unknown[] ) =>
@@ -117,9 +119,15 @@ export function Playground() {
 	// Sends an action back to the agent that built the surface, and applies
 	// the messages it answers with.
 	const continueConversation = useCallback(
-		( action: RendererMessage, dataModel: unknown ) => {
+		(
+			action: RendererMessage,
+			dataModel: unknown,
+			target: A2UIProcessor
+		) => {
 			const current = conversation.current;
-			if ( ! current ) {
+			// A control of a processor that is being replaced can still fire;
+			// its action belongs to no current conversation.
+			if ( ! current || current.processor !== target ) {
 				return;
 			}
 			setAgentBusy( true );
@@ -133,7 +141,7 @@ export function Playground() {
 					if ( conversation.current !== current ) {
 						return;
 					}
-					applyMessages( processor, messages );
+					applyMessages( current.processor, messages );
 					current.messages = [ ...current.messages, ...messages ];
 					setJsonl( toJsonl( current.messages ) );
 					setCursor( current.messages.length );
@@ -154,7 +162,7 @@ export function Playground() {
 				)
 				.finally( () => setAgentBusy( false ) );
 		},
-		[ append, applyMessages, processor ]
+		[ append, applyMessages ]
 	);
 
 	const onRendererMessage = useCallback(
@@ -173,7 +181,7 @@ export function Playground() {
 					`sendDataModel snapshot:\n${ JSON.stringify( dataModel, null, 2 ) }`
 				);
 			}
-			continueConversation( message, dataModel );
+			continueConversation( message, dataModel, target );
 		},
 		[ append, continueConversation ]
 	);
@@ -242,7 +250,7 @@ export function Playground() {
 			setProcessor( fresh );
 			setLog( [] );
 			applyMessages( fresh, messages );
-			conversation.current = { prompt, messages };
+			conversation.current = { prompt, messages, processor: fresh };
 			setJsonl( toJsonl( messages ) );
 			setCursor( messages.length );
 		} catch ( error ) {

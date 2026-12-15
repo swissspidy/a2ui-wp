@@ -46,6 +46,8 @@ describe( 'Markdown', () => {
 			'_a '.repeat( 7000 ),
 			// Every inner `_` used to search up to the outer closer.
 			'_a '.repeat( 8000 ) + 'b_',
+			// Every inner `_` used to scan to the one far away.
+			'*x _y* '.repeat( 5000 ) + ' '.repeat( 50000 ) + 'z_',
 		] ) {
 			const start = performance.now();
 			renderInlineMarkdown( text );

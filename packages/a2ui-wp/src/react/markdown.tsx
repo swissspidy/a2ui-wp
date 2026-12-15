@@ -119,7 +119,36 @@ class InlineScanner {
 	 */
 	private readonly noCloserFrom = new Map< string, number >();
 
-	constructor( private readonly text: string ) {}
+	/**
+	 * Characters the scanner may still inspect while looking for closers.
+	 * Once spent, the remaining delimiters render as plain text, so no input
+	 * can keep the page busy.
+	 */
+	private budget: number;
+
+	constructor( private readonly text: string ) {
+		this.budget = 10_000 + 32 * text.length;
+	}
+
+	/**
+	 * Position of the next `needle` at or after `from` that ends by `end`,
+	 * or -1. Unlike `indexOf()`, it never looks past `end`.
+	 * @param needle Text to look for.
+	 * @param from   First position to look at.
+	 * @param end    End of the range.
+	 */
+	private find( needle: string, from: number, end: number ): number {
+		const last = end - needle.length;
+		for ( let index = from; index <= last; index++ ) {
+			if ( --this.budget < 0 ) {
+				return -1;
+			}
+			if ( this.text.startsWith( needle, index ) ) {
+				return index;
+			}
+		}
+		return -1;
+	}
 
 	/**
 	 * Whether `delimiter` can open emphasis at `index`.
@@ -215,15 +244,15 @@ class InlineScanner {
 			return -1;
 		}
 		const from = index + delimiter.length + 1;
-		if ( this.exhausted( delimiter, from, end ) ) {
+		if ( this.budget < 0 || this.exhausted( delimiter, from, end ) ) {
 			return -1;
 		}
-		let candidate = this.text.indexOf( delimiter, from );
-		while ( candidate !== -1 && candidate + delimiter.length <= end ) {
+		let candidate = this.find( delimiter, from, end );
+		while ( candidate !== -1 ) {
 			if ( this.closes( delimiter, candidate ) ) {
 				return candidate;
 			}
-			candidate = this.text.indexOf( delimiter, candidate + 1 );
+			candidate = this.find( delimiter, candidate + 1, end );
 		}
 		this.exhaust( delimiter, from, end );
 		return -1;
@@ -239,19 +268,24 @@ class InlineScanner {
 	findCodeCloser( index: number, length: number, end: number ): number {
 		const key = '`' + length;
 		const from = index + length;
-		if ( this.exhausted( key, from, end ) ) {
+		if ( this.budget < 0 || this.exhausted( key, from, end ) ) {
 			return -1;
 		}
-		let candidate = this.text.indexOf( '`', from );
-		while ( candidate !== -1 && candidate + length <= end ) {
+		let candidate = this.find( '`', from, end );
+		while ( candidate !== -1 ) {
 			let runEnd = candidate;
-			while ( this.text[ runEnd ] === '`' ) {
+			while ( runEnd < end && this.text[ runEnd ] === '`' ) {
 				runEnd++;
+				this.budget--;
 			}
-			if ( runEnd - candidate === length && candidate > from ) {
+			if (
+				runEnd - candidate === length &&
+				this.text[ runEnd ] !== '`' &&
+				candidate > from
+			) {
 				return candidate;
 			}
-			candidate = this.text.indexOf( '`', runEnd );
+			candidate = this.find( '`', runEnd, end );
 		}
 		this.exhaust( key, from, end );
 		return -1;
