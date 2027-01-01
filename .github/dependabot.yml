@@ -23,6 +23,12 @@ updates:
           semver-major-days: 14
       labels:
           - Dependencies
+      ignore:
+          # The @a2ui packages require zod 3 and reject zod 4 schemas at runtime.
+          # Remove this once they support zod 4.
+          - dependency-name: zod
+            update-types:
+                - version-update:semver-major
       # A dependency lands in the first group that matches it.
       groups:
           # Majors included: they usually need the peer ranges in
