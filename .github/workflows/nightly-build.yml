@@ -53,7 +53,7 @@ jobs:
               run: wp package install wp-cli/dist-archive-command:3.2.3
 
             - name: Setup Node
-              uses: actions/setup-node@v7.1.0
+              uses: actions/setup-node@v7.2.0
               if: ${{ env.CURRENT_TAG != 'nightly' }}
               with:
                   node-version-file: '.nvmrc'
