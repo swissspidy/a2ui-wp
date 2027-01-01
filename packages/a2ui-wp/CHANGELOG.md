@@ -1,5 +1,11 @@
 # @swissspidy/a2ui-wp
 
+## 0.4.0
+
+### Minor Changes
+
+- [#39](https://github.com/swissspidy/a2ui-wp/pull/39) [`9c03ac5`](https://github.com/swissspidy/a2ui-wp/commit/9c03ac54e9ed58318fbf21afc7e6e0b7d0af9d61) Thanks [@dependabot](https://github.com/apps/dependabot)! - Requires `@a2ui/web_core` 0.19 (was 0.18) and `@a2ui/react` 0.17.3. Apps that build catalogs with web_core themselves must move to 0.19 too, so both resolve to one copy.
+
 ## 0.3.0
 
 ### Minor Changes
