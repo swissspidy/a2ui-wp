@@ -27,8 +27,8 @@
 		"packages/*"
 	],
 	"devDependencies": {
-		"@a2ui/react": "^0.17.1",
-		"@a2ui/web_core": "^0.18.0",
+		"@a2ui/react": "^0.17.3",
+		"@a2ui/web_core": "^0.19.1",
 		"@changesets/changelog-github": "^2.0.1",
 		"@changesets/cli": "^3.2.0",
 		"@playwright/test": "^1.66.1",
